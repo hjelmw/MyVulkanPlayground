@@ -14,7 +14,7 @@ namespace NVulkanEngine
 	{
 	public:
 		void Add(CDrawNode* node);
-		void Compile();
+		void Compile(const CResourceManager* resourceManager); // Needs the resources to tell depth from color images
 
 		void Init(SRuntimeContext* context, SGraphicsManagers* managers);
 		void UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers);
