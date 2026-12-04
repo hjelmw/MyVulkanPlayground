@@ -17,6 +17,10 @@ namespace NVulkanEngine
 	constexpr uint32_t g_MaxBindlessSampledImages = 4096;
 	constexpr uint32_t g_MaxBindlessUniformBuffers = 256;
 
+	// Every pipeline shares one layout, the descriptor set is only still bound after a pipeline bind if the layouts are identical.
+	// So the push constant range is the same for all of them: all stages and the guaranteed minimum size. See Bindless.glsl
+	constexpr uint32_t g_BindlessPushConstantSize = 128;
+
 	// The value is also the binding in the shader, see the arrays in the shaders
 	enum class EBindlessType : uint32_t
 	{
@@ -46,9 +50,12 @@ namespace NVulkanEngine
 		// Gives the slot back so it can be reused. Does nothing for an invalid handle
 		void Release(SBindlessHandle handle);
 
-		void Bind(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, VkPipelineBindPoint bindPoint) const;
+		// Binds the global set for both graphics and compute. Once per command buffer before the draw nodes, the binding survives the pipeline binds because every pipeline uses GetPipelineLayout()
+		void Bind(VkCommandBuffer commandBuffer) const;
 
 		VkDescriptorSetLayout GetDescriptorSetLayout() const { return m_DescriptorSetLayout; }
+		// The layout all pipelines are created with, see CPipeline::CreatePipeline
+		VkPipelineLayout      GetPipelineLayout() const      { return m_PipelineLayout; }
 
 		void Cleanup(SRuntimeContext* context);
 
@@ -58,6 +65,7 @@ namespace NVulkanEngine
 
 		VkDescriptorPool      m_DescriptorPool      = VK_NULL_HANDLE;
 		VkDescriptorSetLayout m_DescriptorSetLayout = VK_NULL_HANDLE;
+		VkPipelineLayout      m_PipelineLayout      = VK_NULL_HANDLE; // Set layout plus the shared push constant range
 		VkDescriptorSet       m_DescriptorSet       = VK_NULL_HANDLE; // One set is enough, nothing in it is per frame in flight
 
 		// Next never used slot and the slots that were released, per descriptor type

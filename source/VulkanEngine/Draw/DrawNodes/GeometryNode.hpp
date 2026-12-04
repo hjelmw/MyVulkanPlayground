@@ -13,6 +13,7 @@ namespace NVulkanEngine
 	class CGeometryNode : public CDrawNode
 	{
 	public:
+		DRAW_NODE(CGeometryNode)
 		CGeometryNode() = default;
 		~CGeometryNode() = default;
 

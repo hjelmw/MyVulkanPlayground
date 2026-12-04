@@ -33,6 +33,9 @@ namespace NVulkanEngine
 	{
 		assert(m_DrawGraph && "Init the scene renderer before recording");
 
+		// One bind for the whole frame, every pipeline uses the table layout as set 0. See CPipeline::CreatePipeline
+		managers->m_ResourceManager->GetBindlessTable()->Bind(commandBuffer);
+
 		m_DrawGraph->UpdateBeforeDraw(context->m_VulkanDevice, managers);
 		m_DrawGraph->Draw(context, managers, commandBuffer);
 	}

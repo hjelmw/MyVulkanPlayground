@@ -9,6 +9,66 @@ namespace NVulkanEngine
 {
 	namespace
 	{
+	void BeginRendering(
+		const std::string&             markerName,
+		SRuntimeContext*              context,
+		VkCommandBuffer                commandBuffer,
+		const std::vector<SRenderResource>& renderResourceInfos,
+		VkExtent2D                     renderExtent)
+	{
+		std::vector<VkRenderingAttachmentInfo> colorAttachmentInfos = {};
+		VkRenderingAttachmentInfo depthAttachmentInfo = {};
+		bool hasDepthAttachment = false;
+		for (uint32_t i = 0; i < renderResourceInfos.size(); i++)
+		{
+			if (renderResourceInfos[i].m_ImageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
+			{
+				colorAttachmentInfos.push_back(renderResourceInfos[i].m_RenderAttachmentInfo);
+			}
+			if (renderResourceInfos[i].m_ImageUsage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
+			{
+				depthAttachmentInfo = renderResourceInfos[i].m_RenderAttachmentInfo;
+				hasDepthAttachment = true;
+			}
+		}
+
+		VkRenderingInfo renderInfo{};
+		renderInfo.sType                = VK_STRUCTURE_TYPE_RENDERING_INFO;
+		renderInfo.renderArea.extent    = renderExtent;
+		renderInfo.renderArea.offset    = { 0, 0 };
+		renderInfo.layerCount           = 1;
+		renderInfo.colorAttachmentCount = static_cast<uint32_t>(colorAttachmentInfos.size());
+		renderInfo.pColorAttachments    = colorAttachmentInfos.data();
+		renderInfo.pDepthAttachment     = hasDepthAttachment ? &depthAttachmentInfo : nullptr;
+
+		const float drawNodeMarkerColor[4] = { 0.4f, 0.6f, 0.3f, 1.0f };
+		BeginMarker(context->m_VulkanInstance, commandBuffer, markerName, drawNodeMarkerColor);
+		vkCmdBeginRendering(commandBuffer, &renderInfo);
+
+
+		VkViewport viewport{};
+		viewport.x = 0.0f;
+		viewport.y = 0.0f;
+		viewport.width = (float)renderExtent.width;
+		viewport.height = (float)renderExtent.height;
+		viewport.minDepth = 0.0f;
+		viewport.maxDepth = 1.0f;
+
+		vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+
+		VkRect2D scissor{};
+		scissor.offset = { 0, 0 };
+		scissor.extent = renderExtent;
+
+		vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+	}
+
+	void EndRendering(SRuntimeContext* context, VkCommandBuffer commandBuffer)
+	{
+		vkCmdEndRendering(commandBuffer);
+		EndMarker(context->m_VulkanInstance, commandBuffer);
+	}
+
 		bool ReadsResource(EResourceAccess access)
 		{
 			return access == EResourceAccess::Read
@@ -65,13 +125,13 @@ namespace NVulkanEngine
 			return false;
 		}
 
-		// Reads are always shader reads, that keeps us inside the transitions CResourceManager knows how to do
+		// Reads are always shader reads (read only depth for depth images, what CBindlessTable registers), that keeps us inside the transitions CResourceManager knows how to do
 		VkImageLayout GetNeededLayout(EResourceAccess access, bool isDepth)
 		{
 			switch (access)
 			{
 			case EResourceAccess::Read:
-				return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				return isDepth ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 			case EResourceAccess::Write:
 			case EResourceAccess::ReadWrite:
 				return isDepth ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -169,6 +229,10 @@ namespace NVulkanEngine
 
 				compiledNode.m_Transitions.push_back(transition);
 
+				// Only graphics writes are attachments. Compute writes are storage images and a Read is sampled
+				if (resourceUse.m_Access == EResourceAccess::Write || resourceUse.m_Access == EResourceAccess::ReadWrite)
+					compiledNode.m_AttachmentIds.push_back(resourceUse.m_ResourceId);
+
 				if (WritesResource(resourceUse.m_Access))
 					alreadyWritten.insert(resourceUse.m_ResourceId);
 			}
@@ -201,10 +265,28 @@ namespace NVulkanEngine
 
 		for (SCompiledNode& compiledNode : m_CompiledNodes)
 		{
+			// Barriers can't be recorded inside a rendering scope so all of them go first
 			for (const SResourceTransition& transition : compiledNode.m_Transitions)
 				managers->m_ResourceManager->TransitionResource(commandBuffer, transition.m_ResourceId, transition.m_LoadOp, transition.m_NewLayout);
 
-			compiledNode.m_Node->Draw(context, managers, commandBuffer);
+			CDrawNode* node = compiledNode.m_Node;
+
+			// Compute nodes have no attachments. vkCmdDispatch is not allowed inside a rendering scope
+			const bool rendersToAttachments = !compiledNode.m_AttachmentIds.empty();
+
+			if (rendersToAttachments)
+			{
+				std::vector<SRenderResource> attachments;
+				for (const uint32_t resourceId : compiledNode.m_AttachmentIds)
+					attachments.push_back(managers->m_ResourceManager->GetRenderResource(resourceId));
+
+				BeginRendering(node->GetDebugName(), context, commandBuffer, attachments, node->GetRenderExtent(context));
+			}
+
+			node->Draw(context, managers, commandBuffer);
+
+			if (rendersToAttachments)
+				EndRendering(context, commandBuffer);
 		}
 	}
 

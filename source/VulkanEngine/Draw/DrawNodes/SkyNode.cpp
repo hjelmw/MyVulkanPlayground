@@ -9,7 +9,7 @@
 //
 // I took all these values from shadertoy so no idea if they are scientifically accurate
 // Source https://www.shadertoy.com/view/wlBXWK
-// 
+//
 
 // Atmosphere skybox size
 static float     g_PlanetRadius = 6340e3;
@@ -39,7 +39,7 @@ namespace NVulkanEngine
 
 		m_AtmosphericsUniformBuffer = CreateUniformBuffer(context, m_AtmosphericsBufferMemory, sizeof(SAtmosphericsFragmentUniforms));
 
-		m_BindlessTable           = managers->m_BindlessTable;
+		m_BindlessTable           = managers->m_ResourceManager->GetBindlessTable();
 		m_AtmosphericsUniformHandle = m_BindlessTable->RegisterUniformBuffer(context, m_AtmosphericsUniformBuffer, sizeof(SAtmosphericsFragmentUniforms));
 
 		m_AtmosphericsPipeline = new CPipeline(EPipelineType::GRAPHICS);
@@ -49,8 +49,7 @@ namespace NVulkanEngine
 		m_AtmosphericsPipeline->SetCullingMode(VK_CULL_MODE_NONE);
 		m_AtmosphericsPipeline->AddColorAttachment(atmosphericsAttachment.m_Format);
 		m_AtmosphericsPipeline->AddDepthAttachment(depthAttachment.m_Format);
-		m_AtmosphericsPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SAtmosphericsPushConstants), 0);
-		m_AtmosphericsPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
+		m_AtmosphericsPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 	}
 
 	void CSkyNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -113,22 +112,13 @@ namespace NVulkanEngine
 
 		CResourceManager* resourceManager = managers->m_ResourceManager;
 
-		// Looked up every frame so the indices are never stale after the resources are recreated on resize
-		vertexPushConstants.m_GBufferDepthIndex       = resourceManager->Get<NRenderResources::SGBufferDepth>().m_SampledHandle.m_Index;
 		vertexPushConstants.m_AtmosphericsBufferIndex = m_AtmosphericsUniformHandle.m_Index;
-		resourceManager->TransitionResource<NRenderResources::SGBufferDepth>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL);
-		SRenderResource atmosphericsAttachment = resourceManager->TransitionResource<NRenderResources::SAtmosphericsSkyBox>(commandBuffer, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-
-		std::vector<SRenderResource> inscatteringAttachments = { atmosphericsAttachment };
-		BeginRendering("Skybox", context, commandBuffer, inscatteringAttachments);
 
 		m_AtmosphericsPipeline->BindPipeline(commandBuffer);
-		managers->m_BindlessTable->Bind(commandBuffer, m_AtmosphericsPipeline->GetPipelineLayout(), m_AtmosphericsPipeline->GetBindPoint());
-		m_AtmosphericsPipeline->PushConstants(commandBuffer, (void*)&vertexPushConstants);
+		m_AtmosphericsPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
+		m_AtmosphericsPipeline->PushNodeConstants(commandBuffer, &vertexPushConstants, sizeof(vertexPushConstants));
 
 		vkCmdDraw(commandBuffer, 3, 1, 0, 0);
-
-		EndRendering(context, commandBuffer);
 	}
 
 	void CSkyNode::Cleanup(SRuntimeContext* context)

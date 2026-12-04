@@ -23,8 +23,7 @@ namespace NVulkanEngine
 		m_DebugPipeline->AddVertexAttribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SDebugVertexLine, m_Position));
 		m_DebugPipeline->AddVertexAttribute(1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SDebugVertexLine, m_Color));
 		m_DebugPipeline->AddColorAttachment(sceneColorFormat);
-		m_DebugPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT, sizeof(SDebugPushConstants), 0);
-		m_DebugPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
+		m_DebugPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 	}
 
 	void CDebugNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -53,16 +52,13 @@ namespace NVulkanEngine
 			return;
 
 		CResourceManager* resourceManager = managers->m_ResourceManager;
-		SRenderResource sceneColorAttachment = resourceManager->TransitionResource<NRenderResources::SSceneColor>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-
-		BeginRendering("Debug Rendering", context, commandBuffer, { sceneColorAttachment });
 
 		m_DebugPipeline->BindPipeline(commandBuffer);
-		managers->m_BindlessTable->Bind(commandBuffer, m_DebugPipeline->GetPipelineLayout(), m_DebugPipeline->GetBindPoint());
 
 		SDebugPushConstants constants{};
 		constants.m_DebugBufferIndex = resourceManager->GetBufferResource(EBufferIndices::DebugLines).m_BindlessHandle.m_Index;
-		m_DebugPipeline->PushConstants(commandBuffer, &constants);
+		m_DebugPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
+		m_DebugPipeline->PushNodeConstants(commandBuffer, &constants, sizeof(constants));
 
 		VkBuffer debugLinesVertexBuffers[] = { debugManager->GetDebugLinesVertexBuffer() };
 		VkDeviceSize vertexOffsets[] = { 0 };
@@ -70,8 +66,6 @@ namespace NVulkanEngine
 
 		vkCmdSetLineWidth(commandBuffer, 4.0f);
 		vkCmdDraw(commandBuffer, numDebugLines, 1, 0, 0);
-
-		EndRendering(context, commandBuffer);
 	}
 
 	void CDebugNode::Cleanup(SRuntimeContext* context)

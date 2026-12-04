@@ -8,6 +8,8 @@
 	Draw geometry into shadow map depth buffer
 */
 
+#define SHADOWMAP_RESOLUTION 4096
+
 namespace NVulkanEngine
 {
 	class CPipeline;
@@ -15,6 +17,7 @@ namespace NVulkanEngine
 	class CShadowNode : public CDrawNode
 	{
 	public:
+		DRAW_NODE(CShadowNode)
 		CShadowNode() = default;
 		~CShadowNode() = default;
 
@@ -22,6 +25,8 @@ namespace NVulkanEngine
 		virtual void UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers) override;
 		virtual void Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer) override;
 		virtual void Cleanup(SRuntimeContext* context) override;
+
+		virtual VkExtent2D GetRenderExtent(const SRuntimeContext*) const override { return { SHADOWMAP_RESOLUTION, SHADOWMAP_RESOLUTION }; }
 
 		static glm::mat4 GetLightMatrix() { return s_LightMatrix; };
 		static glm::vec3 GetSunlightDirection() { return s_SunlightDirection; };

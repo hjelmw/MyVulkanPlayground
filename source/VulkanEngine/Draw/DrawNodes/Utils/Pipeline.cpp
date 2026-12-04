@@ -1,4 +1,5 @@
 #include "Pipeline.hpp"
+#include "BindlessTable.hpp"
 
 #include <Core/GraphicsContext.hpp>
 #include <Core/VulkanGraphicsEngineUtils.hpp>
@@ -44,19 +45,6 @@ namespace NVulkanEngine
 		m_DepthBiasSlope    = slopeFactor;
 	}
 
-	void CPipeline::AddPushConstantSlot(VkShaderStageFlags shaderStage, size_t constantsSize, size_t offset)
-	{
-		// This is max push constant size in Vulkan
-		assert(constantsSize > 0 && constantsSize <= 128); 
-
-		VkPushConstantRange pushConstant;
-		pushConstant.stageFlags = shaderStage;
-		pushConstant.offset     = static_cast<uint32_t>(offset);
-		pushConstant.size       = static_cast<uint32_t>(constantsSize);
-
-		m_PushConstantsRanges = pushConstant;
-	}
-
 	void CPipeline::SetVertexInput(uint32_t stride, VkVertexInputRate vertexInputRate)
 	{
 		VkVertexInputBindingDescription vertexInputBindingDescription{};
@@ -93,39 +81,30 @@ namespace NVulkanEngine
 		m_DepthAttachmentFormat = depthFormat;
 	}
 
-	void CPipeline::CreatePipeline(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout)
+	void CPipeline::CreatePipeline(SRuntimeContext* context, CBindlessTable* bindlessTable)
 	{
+		// Every pipeline uses the layout of the bindless table, so the table stays bound across pipeline binds. See CBindlessTable::Bind
+		m_PipelineLayout = bindlessTable->GetPipelineLayout();
+
+		// Same range as in the shared layout, the push helpers read it
+		m_PushConstantsRanges.stageFlags = VK_SHADER_STAGE_ALL;
+		m_PushConstantsRanges.offset     = 0;
+		m_PushConstantsRanges.size       = g_BindlessPushConstantSize;
+
 		switch (m_Type)
 		{
 		case EPipelineType::GRAPHICS:
-			CreateGraphicsPipeline(context, descriptorSetLayout);
+			CreateGraphicsPipeline(context);
 			break;
 		case EPipelineType::COMPUTE:
-			CreateComputePipeline(context, descriptorSetLayout);
+			CreateComputePipeline(context);
 			break;
 		default:
 			throw std::runtime_error("unknown pipeline type!");
 		}
 	}
 
-	void CPipeline::CreatePipelineLayout(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout)
-	{
-		const bool hasDescriptorSet = descriptorSetLayout != VK_NULL_HANDLE;
-
-		VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
-		pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-		pipelineLayoutInfo.setLayoutCount = hasDescriptorSet ? 1 : 0;
-		pipelineLayoutInfo.pSetLayouts = hasDescriptorSet ? &descriptorSetLayout : nullptr;
-		pipelineLayoutInfo.pushConstantRangeCount = m_PushConstantsRanges.size != 0 ? 1 : 0; // For now
-		pipelineLayoutInfo.pPushConstantRanges = &m_PushConstantsRanges;
-
-		if (vkCreatePipelineLayout(context->m_VulkanDevice, &pipelineLayoutInfo, nullptr, &m_PipelineLayout) != VK_SUCCESS)
-		{
-			throw std::runtime_error("failed to create pipeline layout!");
-		}
-	}
-
-	void CPipeline::CreateGraphicsPipeline(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout)
+	void CPipeline::CreateGraphicsPipeline(SRuntimeContext* context)
 	{
 #if defined(_DEBUG)
 		std::cout << "\n --- Creating Graphics pipeline ---" << "\n" << std::endl;
@@ -224,8 +203,6 @@ namespace NVulkanEngine
 		dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
 		dynamicState.pDynamicStates = dynamicStates.data();
 
-		CreatePipelineLayout(context, descriptorSetLayout);
-
 		VkPipelineDepthStencilStateCreateInfo depthStencil{};
 		depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
 		depthStencil.depthTestEnable = VK_TRUE;
@@ -300,7 +277,7 @@ namespace NVulkanEngine
 		vkDestroyShaderModule(context->m_VulkanDevice, fragmentShaderModule, nullptr);
 	}
 
-	void CPipeline::CreateComputePipeline(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout)
+	void CPipeline::CreateComputePipeline(SRuntimeContext* context)
 	{
 #if defined(_DEBUG)
 		std::cout << "\n --- Creating Compute pipeline ---" << "\n" << std::endl;
@@ -313,8 +290,6 @@ namespace NVulkanEngine
 		computeShaderStageInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
 		computeShaderStageInfo.module = computeShaderModule;
 		computeShaderStageInfo.pName = "main";
-
-		CreatePipelineLayout(context, descriptorSetLayout);
 
 		VkComputePipelineCreateInfo pipelineInfo{};
 		pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
@@ -374,9 +349,25 @@ namespace NVulkanEngine
 		vkCmdPushConstants(commandBuffer, m_PipelineLayout, m_PushConstantsRanges.stageFlags, m_PushConstantsRanges.offset, m_PushConstantsRanges.size, { data });
 	}
 
+	void CPipeline::PushBindlessConstants(VkCommandBuffer commandBuffer, const SBindlessPushConstants& bindlessConstants)
+	{
+		PushConstants(commandBuffer, &bindlessConstants, sizeof(SBindlessPushConstants), 0);
+	}
+
+	void CPipeline::PushNodeConstants(VkCommandBuffer commandBuffer, const void* nodeConstants, uint32_t size)
+	{
+		PushConstants(commandBuffer, nodeConstants, size, sizeof(SBindlessPushConstants));
+	}
+
+	void CPipeline::PushConstants(VkCommandBuffer commandBuffer, const void* data, uint32_t size, uint32_t offset)
+	{
+		assert(offset >= m_PushConstantsRanges.offset && offset + size <= m_PushConstantsRanges.offset + m_PushConstantsRanges.size);
+		vkCmdPushConstants(commandBuffer, m_PipelineLayout, m_PushConstantsRanges.stageFlags, offset, size, data);
+	}
+
 	void CPipeline::Cleanup(SRuntimeContext* context)
 	{
 		vkDestroyPipeline(context->m_VulkanDevice, m_Pipeline, nullptr);
-		vkDestroyPipelineLayout(context->m_VulkanDevice, m_PipelineLayout, nullptr);
+		// The pipeline layout belongs to the bindless table
 	}
 }

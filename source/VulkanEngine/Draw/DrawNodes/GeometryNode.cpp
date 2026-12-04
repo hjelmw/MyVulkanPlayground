@@ -13,7 +13,7 @@ namespace NVulkanEngine
 		{
 			CModel* model = managers->m_Modelmanager->GetModel(i);
 			model->CreateGeometryMemoryBuffer(context, (VkDeviceSize)sizeof(SGeometryVertexUniforms));
-			model->RegisterGeometryBindless(context, managers->m_BindlessTable);
+			model->RegisterGeometryBindless(context, managers->m_ResourceManager->GetBindlessTable());
 		}
 
 		VkFormat positionsFormat = managers->m_ResourceManager->Get<SGBufferPositions>().m_Format;
@@ -35,8 +35,7 @@ namespace NVulkanEngine
 		m_GeometryPipeline->AddColorAttachment(normalsFormat);
 		m_GeometryPipeline->AddColorAttachment(albedoFormat);
 		m_GeometryPipeline->AddDepthAttachment(depthFormat);
-		m_GeometryPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SGeometryPushConstants), 0);
-		m_GeometryPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
+		m_GeometryPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 	}
 
 	void CGeometryNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -63,17 +62,8 @@ namespace NVulkanEngine
 	{
 		CResourceManager* resourceManager = managers->m_ResourceManager;
 
-		SRenderResource positionsAttachment = resourceManager->TransitionResource<NRenderResources::SGBufferPositions>(commandBuffer, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		SRenderResource normalsAttachment   = resourceManager->TransitionResource<NRenderResources::SGBufferNormals>(commandBuffer, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		SRenderResource albedoAttachment    = resourceManager->TransitionResource<NRenderResources::SGBufferAlbedo>(commandBuffer, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		SRenderResource depthAttachment     = resourceManager->TransitionResource<NRenderResources::SGBufferDepth>(commandBuffer, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-		
-		std::vector<SRenderResource> renderAttachments = { positionsAttachment, normalsAttachment, albedoAttachment, depthAttachment };
-
-		BeginRendering("GBuffers", context, commandBuffer, renderAttachments);
-
 		m_GeometryPipeline->BindPipeline(commandBuffer);
-		managers->m_BindlessTable->Bind(commandBuffer, m_GeometryPipeline->GetPipelineLayout(), m_GeometryPipeline->GetBindPoint());
+		m_GeometryPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
 
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumModels(); i++)
 		{
@@ -90,12 +80,10 @@ namespace NVulkanEngine
 				material.m_GeometryBufferIndex = model->GetGeometryBufferIndex();
 				material.m_AlbedoTextureIndex  = model->GetAlbedoTextureIndex();
 
-				m_GeometryPipeline->PushConstants(commandBuffer, (void*)&material);
+				m_GeometryPipeline->PushNodeConstants(commandBuffer, &material, sizeof(material));
 				vkCmdDrawIndexed(commandBuffer, modelMesh.m_NumVertices, 1, modelMesh.m_StartIndex, 0, 0);
 			}
 		}
-
-		EndRendering(context, commandBuffer);
 	}
 
 	void CGeometryNode::Cleanup(SRuntimeContext* context)

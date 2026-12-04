@@ -6,8 +6,6 @@
 #include <imgui.h>
 #include <glm-aabb/AABB.hpp>
 
-#define SHADOWMAP_RESOLUTION 4096
-
 static float g_SunZenithDegrees  = 45.0f;
 static float g_SunAzimuthDegrees = 45.0f;
 
@@ -26,19 +24,17 @@ namespace NVulkanEngine
 		{
 			CModel* model = managers->m_Modelmanager->GetModel(i);
 			model->CreateShadowMemoryBuffer(context, (VkDeviceSize)sizeof(SGeometryVertexUniforms));
-			model->RegisterShadowBindless(context, managers->m_BindlessTable);
+			model->RegisterShadowBindless(context, managers->m_ResourceManager->GetBindlessTable());
 		}
 
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumTerrainModels(); i++)
 		{
 			CModel* terrainModel = managers->m_Modelmanager->GetTerrainModel(i);
 			terrainModel->CreateShadowMemoryBuffer(context, (VkDeviceSize)sizeof(SGeometryVertexUniforms));
-			terrainModel->RegisterShadowBindless(context, managers->m_BindlessTable);
+			terrainModel->RegisterShadowBindless(context, managers->m_ResourceManager->GetBindlessTable());
 		}
 
 		VkFormat shadowMapFormat = managers->m_ResourceManager->Get<NRenderResources::SSunShadowMap>().m_Format;
-
-		VkDescriptorSetLayout bindlessLayout = managers->m_BindlessTable->GetDescriptorSetLayout();
 
 		m_ShadowPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_ShadowPipeline->SetDebugName("Shadowmap Models");
@@ -49,8 +45,7 @@ namespace NVulkanEngine
 		m_ShadowPipeline->SetVertexInput(sizeof(SModelVertex), VK_VERTEX_INPUT_RATE_VERTEX);
 		m_ShadowPipeline->AddVertexAttribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SModelVertex, m_Position));
 		m_ShadowPipeline->AddDepthAttachment(shadowMapFormat);
-		m_ShadowPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT, sizeof(SShadowPushConstants), 0);
-		m_ShadowPipeline->CreatePipeline(context, bindlessLayout);
+		m_ShadowPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 
 		m_TerrainShadowPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_TerrainShadowPipeline->SetDebugName("Shadowmap Terrain");
@@ -62,8 +57,7 @@ namespace NVulkanEngine
 		m_TerrainShadowPipeline->SetVertexInput((uint32_t)CTerrainNode::GetVertexStride(), VK_VERTEX_INPUT_RATE_VERTEX);
 		m_TerrainShadowPipeline->AddVertexAttribute(0, VK_FORMAT_R32G32B32_SFLOAT, 0);
 		m_TerrainShadowPipeline->AddDepthAttachment(shadowMapFormat);
-		m_TerrainShadowPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT, sizeof(SShadowPushConstants), 0);
-		m_TerrainShadowPipeline->CreatePipeline(context, bindlessLayout);
+		m_TerrainShadowPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 	}
 
 	glm::mat4 GetZenithAzimuthRotationMatrix(float zenithRadians, float azimuthRadians)
@@ -108,7 +102,7 @@ namespace NVulkanEngine
 			glm::vec4(viewMatrixTranslation, 1.0f));
 		sunlightViewMatrix = glm::inverse(sunlightViewMatrix);
 		sceneBounds.transformCorners(sunlightViewMatrix);
-		
+
 		// TODO: I think bounds are not tight enough
 		glm::mat4 sunlightOrthoMatrix = glm::ortho(
 			sceneBounds.getMin().x,
@@ -147,12 +141,12 @@ namespace NVulkanEngine
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumModels(); i++)
 		{
 			CModel* model = managers->m_Modelmanager->GetModel(i);
-			
+
 			SGeometryVertexUniforms uboShadow{};
 			uboShadow.m_ViewMatrix       = sunlightViewMatrix;
 			uboShadow.m_ProjectionMatrix = sunlightProjectionMatrix;
 			uboShadow.m_ModelMatrix      = model->GetTransform();
-			
+
 			void* data;
 			vkMapMemory(logicalDevice, model->GetShadowMemoryBuffer().m_Memory, 0, sizeof(SGeometryVertexUniforms), 0, &data);
 			memcpy(data, &uboShadow, sizeof(uboShadow));
@@ -167,7 +161,7 @@ namespace NVulkanEngine
 			uboShadow.m_ViewMatrix       = sunlightViewMatrix;
 			uboShadow.m_ProjectionMatrix = sunlightProjectionMatrix;
 			uboShadow.m_ModelMatrix      = terrainModel->GetTransform();
-			
+
 			void* data;
 			vkMapMemory(logicalDevice, terrainModel->GetShadowMemoryBuffer().m_Memory, 0, sizeof(SGeometryVertexUniforms), 0, &data);
 			memcpy(data, &uboShadow, sizeof(uboShadow));
@@ -180,12 +174,9 @@ namespace NVulkanEngine
 		CDebugManager* debugManager = managers->m_DebugManager;
 
 		CResourceManager* resourceManager = managers->m_ResourceManager;
-		SRenderResource shadowmapAttachment = resourceManager->TransitionResource<NRenderResources::SSunShadowMap>(commandBuffer, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-
-		BeginRendering("Shadow Map", context, commandBuffer, {shadowmapAttachment}, VkExtent2D(SHADOWMAP_RESOLUTION, SHADOWMAP_RESOLUTION));
 
 		m_ShadowPipeline->BindPipeline(commandBuffer);
-		managers->m_BindlessTable->Bind(commandBuffer, m_ShadowPipeline->GetPipelineLayout(), m_ShadowPipeline->GetBindPoint());
+		m_ShadowPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
 
 		constexpr float drawNodeMarkerColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumModels(); i++)
@@ -196,7 +187,7 @@ namespace NVulkanEngine
 			model->BindVertexAndIndexBuffers(commandBuffer);
 			SShadowPushConstants shadowPush{};
 			shadowPush.m_ShadowBufferIndex = model->GetShadowBufferIndex();
-			m_ShadowPipeline->PushConstants(commandBuffer, (void*)&shadowPush);
+			m_ShadowPipeline->PushNodeConstants(commandBuffer, &shadowPush, sizeof(shadowPush));
 			for (uint32_t j = 0; j < model->GetNumMeshes(); j++)
 			{
 				SMaterialMesh modelMesh = model->GetMesh(j);
@@ -206,7 +197,7 @@ namespace NVulkanEngine
 		}
 
 		m_TerrainShadowPipeline->BindPipeline(commandBuffer);
-		managers->m_BindlessTable->Bind(commandBuffer, m_TerrainShadowPipeline->GetPipelineLayout(), m_TerrainShadowPipeline->GetBindPoint());
+		m_TerrainShadowPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
 
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumTerrainModels(); i++)
 		{
@@ -216,7 +207,7 @@ namespace NVulkanEngine
 			terrainModel->BindVertexAndIndexBuffers(commandBuffer);
 			SShadowPushConstants shadowPush{};
 			shadowPush.m_ShadowBufferIndex = terrainModel->GetShadowBufferIndex();
-			m_TerrainShadowPipeline->PushConstants(commandBuffer, (void*)&shadowPush);
+			m_TerrainShadowPipeline->PushNodeConstants(commandBuffer, &shadowPush, sizeof(shadowPush));
 
 			// Each mesh is one triangle strip, see CTerrainNode::Init
 			for (uint32_t j = 0; j < terrainModel->GetNumMeshes(); j++)
@@ -226,8 +217,6 @@ namespace NVulkanEngine
 			}
 			EndMarker(context->m_VulkanInstance, commandBuffer);
 		}
-
-		EndRendering(context, commandBuffer);
 	}
 
 	void CShadowNode::Cleanup(SRuntimeContext* context)

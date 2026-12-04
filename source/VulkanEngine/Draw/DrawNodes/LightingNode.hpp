@@ -13,6 +13,7 @@ namespace NVulkanEngine
 	class CLightingNode : public CDrawNode
 	{
 	public:
+		DRAW_NODE(CLightingNode)
 		CLightingNode() = default;
 		~CLightingNode() = default;
 

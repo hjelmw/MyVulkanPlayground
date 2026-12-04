@@ -13,6 +13,7 @@ namespace NVulkanEngine
 	class CPostProcessNode : public CDrawNode
 	{
 	public:
+		DRAW_NODE(CPostProcessNode)
 		CPostProcessNode() = default;
 		~CPostProcessNode() = default;
 

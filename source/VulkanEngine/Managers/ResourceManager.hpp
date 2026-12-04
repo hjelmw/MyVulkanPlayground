@@ -10,6 +10,7 @@
 #include <Core/VulkanGraphicsEngineUtils.hpp>
 
 #include <RenderResources.hpp>
+#include <ShaderConstants.hpp>
 
 /*
 	resource manager holds all the possible render to textures and keeps track of their states for you.
@@ -38,8 +39,14 @@ namespace NVulkanEngine
 			return id;
 		}
 
-		CResourceManager(VkInstance vulkanInstance, CBindlessTable* bindlessTable);
+		CResourceManager(VkInstance vulkanInstance);
 		~CResourceManager() = default;
+
+		// Creates the bindless table, so it needs the logical device
+		void Init(SRuntimeContext* context);
+
+		// The global descriptor table. Every render resource and uniform buffer made here gets a slot in it
+		CBindlessTable* GetBindlessTable() { return &m_BindlessTable; }
 
 		template<class TRenderResource>
 		SRenderResource Add(SRuntimeContext* context,VkSampler sampler,uint32_t width,uint32_t height,VkFormat formatOverride = VK_FORMAT_UNDEFINED)
@@ -79,6 +86,9 @@ namespace NVulkanEngine
 		const SRenderResource& GetRenderResource(uint32_t resourceId) const;
 		const std::vector<SRenderResource>& GetRenderResources() const { return m_RenderResources; }
 
+		// The bindless slots of all the render resources, for the push constants every bindless pipeline gets. Needs all of them to be added
+		SBindlessPushConstants GetBindlessConstants() const;
+
 		SRenderResource TransitionResource(VkCommandBuffer commandBuffer, uint32_t resourceId, VkAttachmentLoadOp loadOperation, VkImageLayout wantedState);
 
 		SUniformBufferResource AddUniformBuffer(
@@ -102,8 +112,8 @@ namespace NVulkanEngine
 		std::vector<SRenderResource> m_RenderResources;
 		std::array<SUniformBufferResource, (uint32_t)EBufferIndices::Count>   m_BufferResources = {};
 
-		// Hands out the bindless slots of the render resources. Owned by the engine
-		CBindlessTable* m_BindlessTable = nullptr;
+		// Hands out the bindless slots of the render resources and buffers
+		CBindlessTable m_BindlessTable;
 
 		// To mark attachments with debug names
 		PFN_vkSetDebugUtilsObjectNameEXT m_VkSetDebugUtilsObjectNameEXT = nullptr;

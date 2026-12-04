@@ -13,6 +13,7 @@ namespace NVulkanEngine
 	class CSkyNode : public CDrawNode
 	{
 	public:
+		DRAW_NODE(CSkyNode)
 		CSkyNode() = default;
 		~CSkyNode() = default;
 

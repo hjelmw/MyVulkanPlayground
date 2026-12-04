@@ -2,6 +2,7 @@
 
 #include <vulkan/vulkan.h>
 #include <Core/GraphicsContext.hpp>
+#include <ShaderConstants.hpp>
 
 #include <array>
 #include <string>
@@ -20,6 +21,8 @@ enum class EPipelineType
 
 namespace NVulkanEngine
 {
+	class CBindlessTable;
+
 	class CPipeline
 	{
 	public:
@@ -46,29 +49,31 @@ namespace NVulkanEngine
 		void SetCullingMode(VkCullModeFlagBits cullMode);
 		void SetDepthBias(float constantFactor, float slopeFactor);
 
-		// Shader inputs
-		void AddPushConstantSlot(VkShaderStageFlags shaderStage, size_t constantsSize, size_t offset);
-
 		// Shader outputs
 		void AddColorAttachment(VkFormat colorFormat);
 		void AddDepthAttachment(VkFormat depthFormat);
 
-		void CreatePipeline(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout);
+		void CreatePipeline(SRuntimeContext* context, CBindlessTable* bindlessTable);
 
 		VkPipelineLayout GetPipelineLayout() { return m_PipelineLayout; };
 		VkPipelineBindPoint GetBindPoint() const;
 
 		void BindPipeline(SRuntimeContext* context, VkCommandBuffer commandBuffer);
 		void BindPipeline(VkCommandBuffer commandBuffer);
+		// Pushes the whole range
 		void PushConstants(VkCommandBuffer, void* pushConstantData);
+		// Pushes a part of the range, e.g. the bindless indices at offset 0 and the node constants after them
+		void PushConstants(VkCommandBuffer, const void* pushConstantData, uint32_t size, uint32_t offset);
+		// Push the bindless indices (offset 0) and the node specific constants that follow them. Push the indices after every pipeline bind
+		void PushBindlessConstants(VkCommandBuffer, const SBindlessPushConstants& bindlessConstants);
+		void PushNodeConstants(VkCommandBuffer, const void* nodeConstants, uint32_t size);
 
 		void Cleanup(SRuntimeContext* context);
 	private:
 		EPipelineType m_Type = EPipelineType::COUNT;
 
-		void CreatePipelineLayout(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout);
-		void CreateGraphicsPipeline(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout);
-		void CreateComputePipeline(SRuntimeContext* context, VkDescriptorSetLayout descriptorSetLayout);
+		void CreateGraphicsPipeline(SRuntimeContext* context);
+		void CreateComputePipeline(SRuntimeContext* context);
 
 		VkVertexInputBindingDescription m_VertexInputBindingDescription = {};
 		std::vector<VkVertexInputAttributeDescription> m_VertexAttributeDescriptions    = {};

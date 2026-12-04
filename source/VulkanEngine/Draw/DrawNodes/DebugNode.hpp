@@ -15,6 +15,7 @@ namespace NVulkanEngine
 	class CDebugNode : public CDrawNode
 	{
 	public:
+		DRAW_NODE(CDebugNode)
 		CDebugNode() = default;
 		~CDebugNode() = default;
 

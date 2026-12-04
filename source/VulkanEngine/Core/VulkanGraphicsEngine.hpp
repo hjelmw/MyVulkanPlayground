@@ -116,7 +116,6 @@ namespace NVulkanEngine
         SRuntimeContext*  m_RuntimeContext = nullptr;
         CSwapchain*       m_Swapchain      = nullptr;
         CSceneRenderer*   m_SceneRenderer  = nullptr;
-        CBindlessTable*   m_BindlessTable  = nullptr;
 
         // Managers
         CInputManager*                      m_InputManager             = nullptr;

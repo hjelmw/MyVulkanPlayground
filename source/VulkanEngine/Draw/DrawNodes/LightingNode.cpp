@@ -22,7 +22,7 @@ namespace NVulkanEngine
 
 		m_DeferredUniformBuffer = CreateUniformBuffer(context, m_DeferredLightBufferMemory, sizeof(SDeferredLightingFragmentUniforms));
 
-		m_BindlessTable         = managers->m_BindlessTable;
+		m_BindlessTable         = managers->m_ResourceManager->GetBindlessTable();
 		m_DeferredUniformHandle = m_BindlessTable->RegisterUniformBuffer(context, m_DeferredUniformBuffer, sizeof(SDeferredLightingFragmentUniforms));
 
 		const VkFormat sceneColorAttachmentFormat = managers->m_ResourceManager->Get<SSceneColor>().m_Format;
@@ -34,8 +34,7 @@ namespace NVulkanEngine
 		m_DeferredPipeline->SetCullingMode(VK_CULL_MODE_FRONT_BIT);
 		m_DeferredPipeline->AddColorAttachment(sceneColorAttachmentFormat);
 		m_DeferredPipeline->AddDepthAttachment(depthFormat);
-		m_DeferredPipeline->AddPushConstantSlot(VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SDeferredLightingPushConstants), 0);
-		m_DeferredPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
+		m_DeferredPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 	}
 
 	void CLightingNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -70,36 +69,16 @@ namespace NVulkanEngine
 		using namespace NRenderResources;
 
 		CResourceManager* resourceManager = managers->m_ResourceManager;
-		resourceManager->TransitionResource<SGBufferPositions>(commandBuffer,   VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-		resourceManager->TransitionResource<SGBufferNormals>(commandBuffer,     VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-		resourceManager->TransitionResource<SGBufferAlbedo>(commandBuffer,      VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-		resourceManager->TransitionResource<SGBufferDepth>(commandBuffer,       VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL);
-		resourceManager->TransitionResource<SSunShadowMap>(commandBuffer,       VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL);
-		resourceManager->TransitionResource<SAtmosphericsSkyBox>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-		SRenderResource sceneColorAttachment = resourceManager->TransitionResource<SSceneColor>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-
-		std::vector<SRenderResource> sceneColorAttachments = { sceneColorAttachment };
-		BeginRendering("Deferred Lighting", context, commandBuffer, sceneColorAttachments);
-
-		managers->m_BindlessTable->Bind(commandBuffer, m_DeferredPipeline->GetPipelineLayout(), m_DeferredPipeline->GetBindPoint());
 		m_DeferredPipeline->BindPipeline(commandBuffer);
 
-		// Looked up every frame so the indices are never stale after the resources are recreated on resize
 		SDeferredLightingPushConstants constants{};
-		constants.m_GBufferPositionsIndex = resourceManager->Get<SGBufferPositions>().m_SampledHandle.m_Index;
-		constants.m_GBufferNormalsIndex   = resourceManager->Get<SGBufferNormals>().m_SampledHandle.m_Index;
-		constants.m_GBufferAlbedoIndex    = resourceManager->Get<SGBufferAlbedo>().m_SampledHandle.m_Index;
-		constants.m_GBufferDepthIndex     = resourceManager->Get<SGBufferDepth>().m_SampledHandle.m_Index;
-		constants.m_ShadowMapIndex        = resourceManager->Get<SSunShadowMap>().m_SampledHandle.m_Index;
-		constants.m_AtmosphericsIndex     = resourceManager->Get<SAtmosphericsSkyBox>().m_SampledHandle.m_Index;
-		constants.m_LightingBufferIndex   = m_DeferredUniformHandle.m_Index;
-		m_DeferredPipeline->PushConstants(commandBuffer, &constants);
+		constants.m_LightingBufferIndex = m_DeferredUniformHandle.m_Index;
+		m_DeferredPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
+		m_DeferredPipeline->PushNodeConstants(commandBuffer, &constants, sizeof(constants));
 
 		// Draw single triangle covering entire screen. See deferred.vert
 		vkCmdDraw(commandBuffer, 3, 1, 0, 0);
-
-		EndRendering(context, commandBuffer);
 	}
 
 	void CLightingNode::Cleanup(SRuntimeContext* context)

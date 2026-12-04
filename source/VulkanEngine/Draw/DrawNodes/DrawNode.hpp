@@ -56,8 +56,10 @@ namespace NVulkanEngine
 		CLightManager*      m_LightManager      = nullptr;
 		CDebugManager*      m_DebugManager      = nullptr;
 		CResourceManager*   m_ResourceManager   = nullptr;
-		CBindlessTable*     m_BindlessTable     = nullptr;
 	};
+
+	// Put in the body of every node. Gives the debug marker around the node's pass the class name
+#define DRAW_NODE(ClassName) 	virtual const char* GetDebugName() const override { return #ClassName; }
 
 	class CDrawNode
 	{
@@ -68,6 +70,11 @@ namespace NVulkanEngine
 		virtual void UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers);
 		virtual void Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer);
 		virtual void Cleanup(SRuntimeContext* context);
+
+		virtual const char* GetDebugName() const { return "CDrawNode"; }
+
+		// Render area of the node's pass. The draw graph begins and ends the rendering. Compute nodes get no pass
+		virtual VkExtent2D GetRenderExtent(const SRuntimeContext* context) const { return context->m_RenderResolution; }
 
 		template<class TRenderResource>
 		void Read()
@@ -132,16 +139,6 @@ namespace NVulkanEngine
 			int32_t           texWidth, 
 			int32_t           texHeight, 
 			uint32_t          mipLevels);
-
-		// Begin rendering with attachments
-		void BeginRendering(
-			const std::string              markerName,
-			SRuntimeContext*              context,
-			VkCommandBuffer                commandBuffer,
-			std::vector<SRenderResource> attachmentInfos,
-			VkExtent2D                   renderExtentOverride = { 0, 0 }); // Defaults to the context render resolution
-
-		void EndRendering(SRuntimeContext* context, VkCommandBuffer commandBuffer);
 
 	private:
 		std::vector<SRenderResourceUse> m_ResourceUses;

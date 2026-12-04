@@ -5,10 +5,15 @@
 
 namespace NVulkanEngine
 {
-	CResourceManager::CResourceManager(VkInstance vulkanInstance, CBindlessTable* bindlessTable)
-		: m_BindlessTable(bindlessTable)
+	CResourceManager::CResourceManager(VkInstance vulkanInstance)
 	{
 		m_VkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(vulkanInstance, "vkSetDebugUtilsObjectNameEXT");
+	}
+
+	void CResourceManager::Init(SRuntimeContext* context)
+	{
+		// Create the pools, descriptor layout and main descriptor set
+		m_BindlessTable.Init(context);
 	}
 
 	SRenderResource CResourceManager::AddRenderResource(
@@ -41,12 +46,12 @@ namespace NVulkanEngine
 		// Slots in the global bindless arrays. Which ones the resource gets follows from how the image was created
 		if (usage & VK_IMAGE_USAGE_STORAGE_BIT)
 		{
-			renderResource.m_StorageHandle = m_BindlessTable->RegisterStorageImage(context, renderResource.m_ImageView);
+			renderResource.m_StorageHandle = m_BindlessTable.RegisterStorageImage(context, renderResource.m_ImageView);
 		}
 		if (usage & VK_IMAGE_USAGE_SAMPLED_BIT)
 		{
 			const VkImageLayout sampledLayout = (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-			renderResource.m_SampledHandle = m_BindlessTable->RegisterSampledImage(context, renderResource.m_ImageView, sampler, sampledLayout);
+			renderResource.m_SampledHandle = m_BindlessTable.RegisterSampledImage(context, renderResource.m_ImageView, sampler, sampledLayout);
 		}
 
 		// If no name is provided resource uses default name
@@ -94,9 +99,9 @@ namespace NVulkanEngine
 
 		// Adding the same buffer again (draw nodes are recreated on resize) replaces it, so give the old slot back first
 		SUniformBufferResource& storedResource = m_BufferResources[(uint32_t)uniformBufferIndex];
-		m_BindlessTable->Release(storedResource.m_BindlessHandle);
+		m_BindlessTable.Release(storedResource.m_BindlessHandle);
 
-		uniformBufferResource.m_BindlessHandle = m_BindlessTable->RegisterUniformBuffer(context, uniformBuffer, (uint32_t)uniformBufferSize);
+		uniformBufferResource.m_BindlessHandle = m_BindlessTable.RegisterUniformBuffer(context, uniformBuffer, (uint32_t)uniformBufferSize);
 
 		storedResource = uniformBufferResource;
 
@@ -107,6 +112,23 @@ namespace NVulkanEngine
 	{
 		assert(resourceId < m_RenderResources.size() && "Resource was never added. Forgot to call Add()?");
 		return m_RenderResources[resourceId];
+	}
+
+	SBindlessPushConstants CResourceManager::GetBindlessConstants() const
+	{
+		using namespace NRenderResources;
+
+		// Looked up every call so the indices are never stale after the resources are recreated on resize
+		SBindlessPushConstants constants{};
+		constants.m_SceneColorStorageIndex = Get<SSceneColor>().m_StorageHandle.m_Index;
+		constants.m_SceneColorIndex        = Get<SSceneColor>().m_SampledHandle.m_Index;
+		constants.m_GBufferPositionsIndex  = Get<SGBufferPositions>().m_SampledHandle.m_Index;
+		constants.m_GBufferNormalsIndex    = Get<SGBufferNormals>().m_SampledHandle.m_Index;
+		constants.m_GBufferAlbedoIndex     = Get<SGBufferAlbedo>().m_SampledHandle.m_Index;
+		constants.m_GBufferDepthIndex      = Get<SGBufferDepth>().m_SampledHandle.m_Index;
+		constants.m_ShadowMapIndex         = Get<SSunShadowMap>().m_SampledHandle.m_Index;
+		constants.m_AtmosphericsIndex      = Get<SAtmosphericsSkyBox>().m_SampledHandle.m_Index;
+		return constants;
 	}
 
 	const SUniformBufferResource CResourceManager::GetBufferResource(const EBufferIndices index)
@@ -145,8 +167,8 @@ namespace NVulkanEngine
 		ImGui_ImplVulkan_RemoveTexture(resource.m_ImguiDescriptor);
 
 		// Release does nothing for resources that never had a slot
-		m_BindlessTable->Release(resource.m_StorageHandle);
-		m_BindlessTable->Release(resource.m_SampledHandle);
+		m_BindlessTable.Release(resource.m_StorageHandle);
+		m_BindlessTable.Release(resource.m_SampledHandle);
 		resource = {};
 	}
 
@@ -157,8 +179,10 @@ namespace NVulkanEngine
 
 		for (SUniformBufferResource& bufferResource : m_BufferResources)
 		{
-			m_BindlessTable->Release(bufferResource.m_BindlessHandle);
+			m_BindlessTable.Release(bufferResource.m_BindlessHandle);
 			bufferResource.m_BindlessHandle = {};
 		}
+
+		m_BindlessTable.Cleanup(context);
 	}
 };

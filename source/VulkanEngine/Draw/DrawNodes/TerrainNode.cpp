@@ -87,22 +87,22 @@ namespace NVulkanEngine
 		VkDeviceSize terrainIndexBufferSize  = (VkDeviceSize)m_NumTerrainIndices  * sizeof(uint32_t);
 
 		CreateBufferAndCopyData(
-			context, 
-			m_TerrainVertexBuffer, 
-			m_TerrainVertexBufferMemory, 
-			terrainVertices.data(), 
-			terrainVertexBufferSize, 
-			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 
+			context,
+			m_TerrainVertexBuffer,
+			m_TerrainVertexBufferMemory,
+			terrainVertices.data(),
+			terrainVertexBufferSize,
+			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
 			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
 		);
 
 		CreateBufferAndCopyData(
-			context, 
-			m_TerrainIndexBuffer, 
-			m_TerrainIndexBufferMemory, 
-			terrainIndices.data(), 
-			terrainIndexBufferSize, 
-			VK_BUFFER_USAGE_INDEX_BUFFER_BIT, 
+			context,
+			m_TerrainIndexBuffer,
+			m_TerrainIndexBufferMemory,
+			terrainIndices.data(),
+			terrainIndexBufferSize,
+			VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
 			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
 		);
 	}
@@ -140,7 +140,6 @@ namespace NVulkanEngine
 			m_ModelManager->SetSceneBounds(sceneBounds);
 		}
 
-
 		// Same render targets as the geometry node so the deferred lighting pass shades the terrain
 		const VkFormat positionsFormat = managers->m_ResourceManager->Get<NRenderResources::SGBufferPositions>().m_Format;
 		const VkFormat normalsFormat   = managers->m_ResourceManager->Get<NRenderResources::SGBufferNormals>().m_Format;
@@ -156,12 +155,11 @@ namespace NVulkanEngine
 		m_TerrainPipeline->SetVertexInput(sizeof(STerrainVertex), VK_VERTEX_INPUT_RATE_VERTEX);
 		m_TerrainPipeline->AddVertexAttribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(STerrainVertex, m_Position));
 		m_TerrainPipeline->AddVertexAttribute(1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(STerrainVertex, m_Normal));
-		m_TerrainPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT, sizeof(STerrainVertexPushConstants), 0);
 		m_TerrainPipeline->AddColorAttachment(positionsFormat);
 		m_TerrainPipeline->AddColorAttachment(normalsFormat);
 		m_TerrainPipeline->AddColorAttachment(albedoFormat);
 		m_TerrainPipeline->AddDepthAttachment(depthFormat);
-		m_TerrainPipeline->CreatePipeline(context, VK_NULL_HANDLE); // No descriptor sets
+		m_TerrainPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 	}
 
 	void CTerrainNode::Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer)
@@ -180,15 +178,9 @@ namespace NVulkanEngine
 
 		// Draw on top of the GBuffer
 		CResourceManager* resourceManager = managers->m_ResourceManager;
-		SRenderResource positionsAttachment = resourceManager->TransitionResource<NRenderResources::SGBufferPositions>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		SRenderResource normalsAttachment   = resourceManager->TransitionResource<NRenderResources::SGBufferNormals>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		SRenderResource albedoAttachment    = resourceManager->TransitionResource<NRenderResources::SGBufferAlbedo>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		SRenderResource depthAttachment     = resourceManager->TransitionResource<NRenderResources::SGBufferDepth>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-
-		BeginRendering("Terrain", context, commandBuffer, { positionsAttachment, normalsAttachment, albedoAttachment, depthAttachment });
 
 		m_TerrainPipeline->BindPipeline(commandBuffer);
-		m_TerrainPipeline->PushConstants(commandBuffer, (void*)&terrainPushConstants);
+		m_TerrainPipeline->PushConstants(commandBuffer, &terrainPushConstants, sizeof(terrainPushConstants), 0);
 
 		VkBuffer vertexBuffer[] = { m_TerrainVertexBuffer };
 		VkDeviceSize vertexOffsets[] = { 0 };
@@ -202,8 +194,6 @@ namespace NVulkanEngine
 		{
 			vkCmdDrawIndexed(commandBuffer, NUM_VERTS_PER_STRIP, 1, (NUM_VERTS_PER_STRIP * strip), 0, 0); // offset to starting index
 		}
-
-		EndRendering(context, commandBuffer);
 	}
 
 	void CTerrainNode::Cleanup(SRuntimeContext* context)

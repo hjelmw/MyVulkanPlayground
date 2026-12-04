@@ -35,6 +35,7 @@ namespace NVulkanEngine
 		{
 			CDrawNode*                       m_Node = nullptr; // Non-owning, points into m_Nodes
 			std::vector<SResourceTransition> m_Transitions;
+			std::vector<uint32_t>            m_AttachmentIds; // Render attachments in declaration order. Empty for compute nodes, they get no rendering scope
 		};
 
 		std::vector<std::unique_ptr<CDrawNode>> m_Nodes; // Owns every node, in insertion order

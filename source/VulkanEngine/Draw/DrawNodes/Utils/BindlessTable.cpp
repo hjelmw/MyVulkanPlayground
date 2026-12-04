@@ -81,6 +81,23 @@ namespace NVulkanEngine
 		{
 			throw std::runtime_error("failed to allocate bindless descriptor set!");
 		}
+
+		VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
+		pipelineLayoutInfo.sType          = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		pipelineLayoutInfo.setLayoutCount = 1;
+		pipelineLayoutInfo.pSetLayouts    = &m_DescriptorSetLayout;
+
+		VkPushConstantRange pushConstantRange{};
+		pushConstantRange.stageFlags = VK_SHADER_STAGE_ALL;
+		pushConstantRange.offset     = 0;
+		pushConstantRange.size       = g_BindlessPushConstantSize;
+		pipelineLayoutInfo.pushConstantRangeCount = 1;
+		pipelineLayoutInfo.pPushConstantRanges    = &pushConstantRange;
+
+		if (vkCreatePipelineLayout(context->m_VulkanDevice, &pipelineLayoutInfo, nullptr, &m_PipelineLayout) != VK_SUCCESS)
+		{
+			throw std::runtime_error("failed to create bindless pipeline layout!");
+		}
 	}
 
 	SBindlessHandle CBindlessTable::Allocate(EBindlessType type)
@@ -166,18 +183,21 @@ namespace NVulkanEngine
 		}
 	}
 
-	void CBindlessTable::Bind(VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout, VkPipelineBindPoint bindPoint) const
+	void CBindlessTable::Bind(VkCommandBuffer commandBuffer) const
 	{
-		vkCmdBindDescriptorSets(commandBuffer, bindPoint, pipelineLayout, 0, 1, &m_DescriptorSet, 0, nullptr);
+		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_PipelineLayout, 0, 1, &m_DescriptorSet, 0, nullptr);
+		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,  m_PipelineLayout, 0, 1, &m_DescriptorSet, 0, nullptr);
 	}
 
 	void CBindlessTable::Cleanup(SRuntimeContext* context)
 	{
+		vkDestroyPipelineLayout(context->m_VulkanDevice, m_PipelineLayout, nullptr);
 		vkDestroyDescriptorPool(context->m_VulkanDevice, m_DescriptorPool, nullptr);
 		vkDestroyDescriptorSetLayout(context->m_VulkanDevice, m_DescriptorSetLayout, nullptr);
 
 		m_DescriptorPool      = VK_NULL_HANDLE;
 		m_DescriptorSetLayout = VK_NULL_HANDLE;
 		m_DescriptorSet       = VK_NULL_HANDLE;
+		m_PipelineLayout      = VK_NULL_HANDLE;
 	}
 };

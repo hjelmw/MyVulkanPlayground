@@ -13,6 +13,7 @@ namespace NVulkanEngine
 	class CTerrainNode : public CDrawNode
 	{
 	public:
+		DRAW_NODE(CTerrainNode)
 		CTerrainNode() = default;
 		~CTerrainNode() = default;
 

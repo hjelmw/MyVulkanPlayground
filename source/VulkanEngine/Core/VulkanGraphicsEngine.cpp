@@ -184,9 +184,9 @@ namespace NVulkanEngine
 		m_Swapchain = new CSwapchain();
 		m_Swapchain->Create(m_Context);
 
-		// Create the pools, descriptor layout and main descriptor set
-		m_BindlessTable = new CBindlessTable();
-		m_BindlessTable->Init(m_RuntimeContext);
+		// Owns the bindless table
+		m_ResourceManager = new CResourceManager(m_VulkanInstance);
+		m_ResourceManager->Init(m_RuntimeContext);
 
 		// Records the draw commands except imgui and the final swapchain blit.
 		m_SceneRenderer = new CSceneRenderer();
@@ -198,7 +198,6 @@ namespace NVulkanEngine
 		m_ModelManager = new CModelManager();
 		m_LightManager = new CLightManager();
 		m_DebugManager = new CDebugManager();
-		m_ResourceManager = new CResourceManager(m_VulkanInstance, m_BindlessTable);
 
 		// For mouse and keyboard callbacks
 		glfwSetWindowUserPointer(m_Window, this);
@@ -222,15 +221,13 @@ namespace NVulkanEngine
 	void CVulkanGraphicsEngine::CleanupManagers()
 	{
 		m_ModelManager->Cleanup(m_RuntimeContext);
-		m_ResourceManager->Cleanup(m_RuntimeContext); // Releases the bindless slots so this has to happen before the table is destroyed
-		m_BindlessTable->Cleanup(m_RuntimeContext);
+		m_ResourceManager->Cleanup(m_RuntimeContext); // Also destroys the bindless table
 		m_DebugManager->Cleanup(m_RuntimeContext);
 
 		delete m_InputManager;
 		delete m_ModelManager;
 		delete m_DebugManager;
 		delete m_ResourceManager;
-		delete m_BindlessTable;
 		delete m_SceneRenderer;
 	};
 
@@ -722,7 +719,6 @@ namespace NVulkanEngine
 		managers.m_InputManager = m_InputManager;
 		managers.m_Modelmanager = m_ModelManager;
 		managers.m_ResourceManager = m_ResourceManager;
-		managers.m_BindlessTable   = m_BindlessTable;
 
 		m_SceneRenderer->Init(m_RuntimeContext, &managers);
 	}
@@ -842,7 +838,6 @@ namespace NVulkanEngine
 		managers.m_Modelmanager      = m_ModelManager;
 		managers.m_ResourceManager   = m_ResourceManager;
 		managers.m_DebugManager      = m_DebugManager;
-		managers.m_BindlessTable     = m_BindlessTable;
 
 		m_SceneRenderer->Record(m_RuntimeContext, &managers, commandBuffer);
 	}
