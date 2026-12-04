@@ -1,7 +1,6 @@
 #version 450
-#extension GL_EXT_nonuniform_qualifier : require // Needed to index the unsized descriptor arrays
-
-#include "ShaderConstants.hpp"
+#define NODE_PUSH_CONSTANTS_TYPE SGeometryPushConstants
+#include "Bindless.glsl"
 
 layout (location = 0) in vec3 inPosition;
 layout (location = 1) in vec3 inColor;
@@ -9,14 +8,9 @@ layout (location = 2) in vec2 inTexCoord;
 layout (location = 3) in vec3 inNormal;
 layout (location = 4) in vec3 inTangent;
 
-// Global bindless uniform buffers, same layout for every shader. See CBindlessTable
 layout (set = 0, binding = 2) uniform Geometry { SGeometryVertexUniforms m_Data; } GeometryBuffers[];
 
-// Same block as in geometry.frag, the vertex shader only needs the buffer index
-layout (push_constant) uniform Material { SGeometryPushConstants SMaterialConstants; };
-
-// The index comes from a push constant so it is the same for the whole draw
-#define SGeometryConstants GeometryBuffers[SMaterialConstants.m_GeometryBufferIndex].m_Data
+#define SGeometryConstants GeometryBuffers[SNode.m_GeometryBufferIndex].m_Data
 
 layout (location = 0) out vec3 outNormal;
 layout (location = 1) out vec2 outUV;

@@ -93,7 +93,6 @@ struct SAtmosphericsPushConstants
 	//
 	float m_CameraFar               INIT_FLOAT;
 	//
-	uint  m_GBufferDepthIndex       INIT_INTEGER;
 	uint  m_AtmosphericsBufferIndex INIT_INTEGER;
 };
 
@@ -137,21 +136,23 @@ struct SDebugPushConstants
 	uint m_DebugBufferIndex INIT_INTEGER; // Uniform buffer holding SDebugVertexUniforms
 };
 
-// Slots in the bindless arrays, see CBindlessTable
 struct SDeferredLightingPushConstants
 {
-	uint m_GBufferPositionsIndex INIT_INTEGER; // Sampled images
-	uint m_GBufferNormalsIndex   INIT_INTEGER;
-	uint m_GBufferAlbedoIndex    INIT_INTEGER;
-	uint m_GBufferDepthIndex     INIT_INTEGER;
-	uint m_ShadowMapIndex        INIT_INTEGER;
-	uint m_AtmosphericsIndex     INIT_INTEGER;
-	uint m_LightingBufferIndex   INIT_INTEGER; // Uniform buffer holding SDeferredLightingFragmentUniforms
+	uint m_LightingBufferIndex INIT_INTEGER; // Uniform buffer holding SDeferredLightingFragmentUniforms
 };
 
-struct SPostProcessPushConstants
+// Every bindless slot the shaders can use. Pushed at offset 0 by every bindless pipeline, see Bindless.glsl.
+// Node specific push constants follow right after it. Size is a multiple of 16 so those start aligned
+struct SBindlessPushConstants
 {
-	uint m_SceneColorIndex INIT_INTEGER; // Slot in the bindless storage image array
+	uint m_SceneColorStorageIndex INIT_INTEGER; // Storage image array
+	uint m_SceneColorIndex        INIT_INTEGER; // Sampled image array from here on
+	uint m_GBufferPositionsIndex  INIT_INTEGER;
+	uint m_GBufferNormalsIndex    INIT_INTEGER;
+	uint m_GBufferAlbedoIndex     INIT_INTEGER;
+	uint m_GBufferDepthIndex      INIT_INTEGER;
+	uint m_ShadowMapIndex         INIT_INTEGER;
+	uint m_AtmosphericsIndex      INIT_INTEGER;
 };
 
 

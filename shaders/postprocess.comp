@@ -1,26 +1,15 @@
 #version 450
-#extension GL_EXT_nonuniform_qualifier : require // Needed to index the unsized descriptor arrays
+#include "Bindless.glsl"
 
-#include "ShaderConstants.hpp"
-
-// Post processing on the scene color. Currently just passes the scene color through untouched
 layout (local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
-
-// Global bindless storage images, same layout for every shader. See CBindlessTable
-layout (set = 0, binding = 0, rgba8) uniform image2D StorageImages[];
-
-layout (push_constant) uniform PostProcess { SPostProcessPushConstants SPostProcessConstants; };
-
 void main()
 {
-	const uint sceneColor = SPostProcessConstants.m_SceneColorIndex;
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 
-	// Dispatch is rounded up to whole work groups so skip the threads outside the image
-	if (any(greaterThanEqual(pixel, imageSize(StorageImages[sceneColor]))))
+	if (any(greaterThanEqual(pixel, imageSize(SceneColorStorage))))
 		return;
 
-	vec4 color = imageLoad(StorageImages[sceneColor], pixel);
+	vec4 color = imageLoad(SceneColorStorage, pixel);
 
-	imageStore(StorageImages[sceneColor], pixel, color);
+	imageStore(SceneColorStorage, pixel, color);
 }

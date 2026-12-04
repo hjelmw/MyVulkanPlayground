@@ -1,12 +1,10 @@
 #version 450
 
-#include "ShaderConstants.hpp"
+#define NODE_PUSH_CONSTANTS_TYPE SAtmosphericsPushConstants
+#include "Bindless.glsl"
 
 layout (location = 0) out vec2 outUV;
 layout (location = 1) out vec3 outCameraRayDir;
-
-// Same block as in atmospherics.frag, the vertex shader only needs the ray matrix and far plane
-layout( push_constant ) uniform constants{ SAtmosphericsPushConstants SAtmosphericsVertexConstants; };
 
 void main() 
 {
@@ -15,9 +13,9 @@ void main()
 	vec4 position = vec4(outUV * 2.0f - 1.0f, 0.0f, 1.0f);
 	gl_Position = position;
 
-	mat4 invViewProj = SAtmosphericsVertexConstants.m_InvViewProjectionMatrix;
+	mat4 invViewProj = SNode.m_InvViewProjectionMatrix;
 	
-	float cameraFar  = SAtmosphericsVertexConstants.m_CameraFar;
+	float cameraFar  = SNode.m_CameraFar;
 
 	vec4 rayDir = invViewProj * position;
 	rayDir.xyz  = (rayDir.xyz / rayDir.w) * (1.0f / cameraFar);

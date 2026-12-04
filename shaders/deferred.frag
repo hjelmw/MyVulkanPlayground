@@ -1,23 +1,13 @@
 #version 450
-#extension GL_EXT_nonuniform_qualifier : require
 #define NUM_LIGHTS 1
 
-#include "ShaderConstants.hpp"
+// Only the lighting buffer index is node specific, the G-buffer slots come from the bindless constants
+#define NODE_PUSH_CONSTANTS_TYPE SDeferredLightingPushConstants
+#include "Bindless.glsl"
 
-// Global bindless arrays, same layout for every shader. See CBindlessTable
-layout (set = 0, binding = 1) uniform sampler2D SampledImages[];
 layout (set = 0, binding = 2) uniform Lighting { SDeferredLightingFragmentUniforms m_Data; } LightingBuffers[];
 
-layout (push_constant) uniform DeferredLighting { SDeferredLightingPushConstants SDeferredLightingPush; };
-
-// The indices come from a push constant so they are the same for the whole draw
-#define GBufferPositions         SampledImages[SDeferredLightingPush.m_GBufferPositionsIndex]
-#define GBufferNormals           SampledImages[SDeferredLightingPush.m_GBufferNormalsIndex]
-#define GBufferAlbedo            SampledImages[SDeferredLightingPush.m_GBufferAlbedoIndex]
-#define GBufferDepth             SampledImages[SDeferredLightingPush.m_GBufferDepthIndex]
-#define ShadowMapBuffer          SampledImages[SDeferredLightingPush.m_ShadowMapIndex]
-#define AtmosphericsBuffer       SampledImages[SDeferredLightingPush.m_AtmosphericsIndex]
-#define SDeferredLightingConstants LightingBuffers[SDeferredLightingPush.m_LightingBufferIndex].m_Data
+#define SDeferredLightingConstants LightingBuffers[SNode.m_LightingBufferIndex].m_Data
 
 layout (location = 0) in  vec2 inUV;
 layout (location = 0) out vec4 outFragColor;
@@ -31,7 +21,7 @@ float CalculateShadow(vec4 fragPosLightSpace)
 	vec2 shadowMapUV = projCoords.xy * vec2(0.5f, 0.5f) + vec2(0.5f, 0.5f);
 	
 	float currentDepth   = clamp(projCoords.z, 0.0f, 1.0f);
-	float shadowMapDepth = texture(ShadowMapBuffer, shadowMapUV).r;
+	float shadowMapDepth = texture(ShadowMap, shadowMapUV).r;
 
 	const float bias = SDeferredLightingConstants.m_ShadowDepthBias;
 	float shadow = ( currentDepth - bias ) < shadowMapDepth ? 1.0f : 0.0f;
@@ -53,7 +43,7 @@ void main()
 	// Early out for skybox
 	if(depth == 1.0f)
 	{
-		vec4 atmosphericsColor = texture(AtmosphericsBuffer, inUV);
+		vec4 atmosphericsColor = texture(Atmospherics, inUV);
 		outFragColor = vec4(atmosphericsColor.rgb, 1.0f);
 		return;
 	}
