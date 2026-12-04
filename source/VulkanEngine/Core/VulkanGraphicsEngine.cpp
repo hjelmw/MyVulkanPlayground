@@ -60,7 +60,7 @@ namespace NVulkanEngine
 		InitWindow();
 		InitVulkan();
 		CreateGraphicsContext();
-		InitSwapchain();
+		InitRenderingBackend();
 		InitManagers();
 		InitCamera();
 		InitImGui();
@@ -76,7 +76,7 @@ namespace NVulkanEngine
 		CreateCommandPool();
 		CreateCommandBuffers();
 		CreateSyncObjects();
-		CreateSamplers(); // Must exist before CreateGraphicsContext copies them into the contexts
+		CreateSamplers();
 	}
 
 	void CVulkanGraphicsEngine::CreateScene()
@@ -179,10 +179,17 @@ namespace NVulkanEngine
 		glfwSetFramebufferSizeCallback(m_Window, windowScaleCallback);
 	}
 
-	void CVulkanGraphicsEngine::InitSwapchain()
+	void CVulkanGraphicsEngine::InitRenderingBackend()
 	{
 		m_Swapchain = new CSwapchain();
 		m_Swapchain->Create(m_Context);
+
+		// Create the pools, descriptor layout and main descriptor set
+		m_BindlessTable = new CBindlessTable();
+		m_BindlessTable->Init(m_RuntimeContext);
+
+		// Records the draw commands except imgui and the final swapchain blit.
+		m_SceneRenderer = new CSceneRenderer();
 	}
 
 	void CVulkanGraphicsEngine::InitManagers()
@@ -191,8 +198,7 @@ namespace NVulkanEngine
 		m_ModelManager = new CModelManager();
 		m_LightManager = new CLightManager();
 		m_DebugManager = new CDebugManager();
-		m_ResourceManager = new CResourceManager(m_VulkanInstance);
-		m_SceneRenderer = new CSceneRenderer();
+		m_ResourceManager = new CResourceManager(m_VulkanInstance, m_BindlessTable);
 
 		// For mouse and keyboard callbacks
 		glfwSetWindowUserPointer(m_Window, this);
@@ -216,13 +222,15 @@ namespace NVulkanEngine
 	void CVulkanGraphicsEngine::CleanupManagers()
 	{
 		m_ModelManager->Cleanup(m_RuntimeContext);
-		m_ResourceManager->Cleanup(m_RuntimeContext);
+		m_ResourceManager->Cleanup(m_RuntimeContext); // Releases the bindless slots so this has to happen before the table is destroyed
+		m_BindlessTable->Cleanup(m_RuntimeContext);
 		m_DebugManager->Cleanup(m_RuntimeContext);
 
 		delete m_InputManager;
 		delete m_ModelManager;
 		delete m_DebugManager;
 		delete m_ResourceManager;
+		delete m_BindlessTable;
 		delete m_SceneRenderer;
 	};
 
@@ -544,11 +552,25 @@ namespace NVulkanEngine
 		vulkan13Features.robustImageAccess = VK_TRUE;
 		vulkan13Features.pNext = &vulkanRobustnessFeatures;
 
+		// Bindless descriptors, see CBindlessTable
+		VkPhysicalDeviceVulkan12Features vulkan12Features{};
+		vulkan12Features.sType                                        = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+		vulkan12Features.descriptorIndexing                           = VK_TRUE;
+		vulkan12Features.runtimeDescriptorArray                       = VK_TRUE; // Unsized descriptor arrays in the shaders
+		vulkan12Features.descriptorBindingPartiallyBound              = VK_TRUE;
+		vulkan12Features.descriptorBindingStorageImageUpdateAfterBind = VK_TRUE;
+		vulkan12Features.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+		vulkan12Features.descriptorBindingUniformBufferUpdateAfterBind = VK_TRUE;
+		vulkan12Features.pNext = &vulkan13Features;
+
 		VkPhysicalDeviceFeatures2 deviceFeatures2{};
 		deviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 		deviceFeatures2.features.robustBufferAccess = VK_TRUE;
 		deviceFeatures2.features.wideLines          = VK_TRUE;
-		deviceFeatures2.pNext = &vulkan13Features;
+		deviceFeatures2.features.shaderSampledImageArrayDynamicIndexing  = VK_TRUE; // Indexing the bindless arrays with a value from a push constant
+		deviceFeatures2.features.shaderStorageImageArrayDynamicIndexing  = VK_TRUE;
+		deviceFeatures2.features.shaderUniformBufferArrayDynamicIndexing = VK_TRUE;
+		deviceFeatures2.pNext = &vulkan12Features;
 		//deviceFeatures.samplerAnisotropy = VK_TRUE;
 
 		VkDeviceCreateInfo createInfo{};
@@ -700,6 +722,7 @@ namespace NVulkanEngine
 		managers.m_InputManager = m_InputManager;
 		managers.m_Modelmanager = m_ModelManager;
 		managers.m_ResourceManager = m_ResourceManager;
+		managers.m_BindlessTable   = m_BindlessTable;
 
 		m_SceneRenderer->Init(m_RuntimeContext, &managers);
 	}
@@ -819,6 +842,7 @@ namespace NVulkanEngine
 		managers.m_Modelmanager      = m_ModelManager;
 		managers.m_ResourceManager   = m_ResourceManager;
 		managers.m_DebugManager      = m_DebugManager;
+		managers.m_BindlessTable     = m_BindlessTable;
 
 		m_SceneRenderer->Record(m_RuntimeContext, &managers, commandBuffer);
 	}

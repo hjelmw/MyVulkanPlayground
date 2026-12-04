@@ -3,17 +3,17 @@
 
 int main()
 {
-	NVulkanEngine::CVulkanGraphicsEngine graphicsEngine;
+	NVulkanEngine::CVulkanGraphicsEngine gfxEngine;
 
-	graphicsEngine.Initialize();
-	SetupScene(graphicsEngine);
-	graphicsEngine.CreateScene();
+	gfxEngine.Initialize();
+	SetupScene(gfxEngine);
+	gfxEngine.CreateScene();
 
-	while (graphicsEngine.IsRunning())
+	while (gfxEngine.IsRunning())
 	{
-		graphicsEngine.DrawFrame();
+		gfxEngine.DrawFrame();
 	}
 
-	graphicsEngine.Cleanup();
+	gfxEngine.Cleanup();
 
 }

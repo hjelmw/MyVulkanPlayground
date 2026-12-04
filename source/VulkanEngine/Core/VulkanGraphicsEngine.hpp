@@ -61,7 +61,7 @@ namespace NVulkanEngine
         void InitWindow();
         void InitVulkan();
         void InitImGui();
-        void InitSwapchain();
+        void InitRenderingBackend();
         void InitCamera();
         void CreateGraphicsContext();
 
@@ -116,6 +116,7 @@ namespace NVulkanEngine
         SRuntimeContext*  m_RuntimeContext = nullptr;
         CSwapchain*       m_Swapchain      = nullptr;
         CSceneRenderer*   m_SceneRenderer  = nullptr;
+        CBindlessTable*   m_BindlessTable  = nullptr;
 
         // Managers
         CInputManager*                      m_InputManager             = nullptr;

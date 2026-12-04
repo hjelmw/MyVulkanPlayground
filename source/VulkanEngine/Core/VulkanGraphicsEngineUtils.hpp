@@ -14,6 +14,7 @@
 #include <unordered_map>
 
 #include <Core/GraphicsContext.hpp>
+#include <Draw/DrawNodes/Utils/BindlessTable.hpp>
 
 /*
 	Just a bunch of nice to have helper functions for rendering 
@@ -41,6 +42,8 @@ namespace NVulkanEngine
 		VkDeviceMemory            m_Memory               = VK_NULL_HANDLE;
 		VkDescriptorSet           m_ImguiDescriptor      = VK_NULL_HANDLE;
 		VkRenderingAttachmentInfo m_RenderAttachmentInfo = {};
+		SBindlessHandle           m_StorageHandle        = {}; // Slot in the bindless storage image array. Only valid if the image has the storage usage bit
+		SBindlessHandle           m_SampledHandle        = {}; // Slot in the bindless sampled image array. Only valid if the image has the sampled usage bit
 	};
 
 	struct SUniformBufferResource
@@ -49,6 +52,7 @@ namespace NVulkanEngine
 		uint32_t       m_Size          = 0;
 		VkBuffer       m_Buffer        = VK_NULL_HANDLE;
 		VkDeviceMemory m_Memory        = VK_NULL_HANDLE;
+		SBindlessHandle m_BindlessHandle = {}; // Slot in the bindless uniform buffer array
 	};
 
 	static std::vector<const char*> GetRequiredInstanceExtensions()

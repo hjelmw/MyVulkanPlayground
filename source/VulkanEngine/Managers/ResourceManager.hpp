@@ -38,7 +38,7 @@ namespace NVulkanEngine
 			return id;
 		}
 
-		CResourceManager(VkInstance vulkanInstance);
+		CResourceManager(VkInstance vulkanInstance, CBindlessTable* bindlessTable);
 		~CResourceManager() = default;
 
 		template<class TRenderResource>
@@ -101,6 +101,9 @@ namespace NVulkanEngine
 
 		std::vector<SRenderResource> m_RenderResources;
 		std::array<SUniformBufferResource, (uint32_t)EBufferIndices::Count>   m_BufferResources = {};
+
+		// Hands out the bindless slots of the render resources. Owned by the engine
+		CBindlessTable* m_BindlessTable = nullptr;
 
 		// To mark attachments with debug names
 		PFN_vkSetDebugUtilsObjectNameEXT m_VkSetDebugUtilsObjectNameEXT = nullptr;

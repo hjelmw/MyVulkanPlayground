@@ -5,7 +5,8 @@
 
 namespace NVulkanEngine
 {
-	CResourceManager::CResourceManager(VkInstance vulkanInstance)
+	CResourceManager::CResourceManager(VkInstance vulkanInstance, CBindlessTable* bindlessTable)
+		: m_BindlessTable(bindlessTable)
 	{
 		m_VkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(vulkanInstance, "vkSetDebugUtilsObjectNameEXT");
 	}
@@ -36,6 +37,17 @@ namespace NVulkanEngine
 		}
 
 		renderResource.m_ImguiDescriptor  = ImGui_ImplVulkan_AddTexture(sampler, renderResource.m_ImageView, imGuiImageLayout);
+
+		// Slots in the global bindless arrays. Which ones the resource gets follows from how the image was created
+		if (usage & VK_IMAGE_USAGE_STORAGE_BIT)
+		{
+			renderResource.m_StorageHandle = m_BindlessTable->RegisterStorageImage(context, renderResource.m_ImageView);
+		}
+		if (usage & VK_IMAGE_USAGE_SAMPLED_BIT)
+		{
+			const VkImageLayout sampledLayout = (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			renderResource.m_SampledHandle = m_BindlessTable->RegisterSampledImage(context, renderResource.m_ImageView, sampler, sampledLayout);
+		}
 
 		// If no name is provided resource uses default name
 		if (debugName.length() > 0)
@@ -80,7 +92,13 @@ namespace NVulkanEngine
 		uniformBufferResource.m_Memory = uniformBufferMemory;
 		uniformBufferResource.m_Size   = (uint32_t)uniformBufferSize;
 
-		m_BufferResources[(uint32_t) uniformBufferIndex] = uniformBufferResource;
+		// Adding the same buffer again (draw nodes are recreated on resize) replaces it, so give the old slot back first
+		SUniformBufferResource& storedResource = m_BufferResources[(uint32_t)uniformBufferIndex];
+		m_BindlessTable->Release(storedResource.m_BindlessHandle);
+
+		uniformBufferResource.m_BindlessHandle = m_BindlessTable->RegisterUniformBuffer(context, uniformBuffer, (uint32_t)uniformBufferSize);
+
+		storedResource = uniformBufferResource;
 
 		return uniformBufferResource;
 	}
@@ -125,6 +143,10 @@ namespace NVulkanEngine
 		vkFreeMemory(context->m_VulkanDevice, resource.m_Memory, nullptr);
 
 		ImGui_ImplVulkan_RemoveTexture(resource.m_ImguiDescriptor);
+
+		// Release does nothing for resources that never had a slot
+		m_BindlessTable->Release(resource.m_StorageHandle);
+		m_BindlessTable->Release(resource.m_SampledHandle);
 		resource = {};
 	}
 
@@ -132,5 +154,11 @@ namespace NVulkanEngine
 	{
 		for (SRenderResource& resource : m_RenderResources)
 			DestroyRenderResource(context, resource);
+
+		for (SUniformBufferResource& bufferResource : m_BufferResources)
+		{
+			m_BindlessTable->Release(bufferResource.m_BindlessHandle);
+			bufferResource.m_BindlessHandle = {};
+		}
 	}
 };
