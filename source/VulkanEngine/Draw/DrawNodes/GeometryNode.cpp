@@ -13,16 +13,13 @@ namespace NVulkanEngine
 		{
 			CModel* model = managers->m_Modelmanager->GetModel(i);
 			model->CreateGeometryMemoryBuffer(context, (VkDeviceSize)sizeof(SGeometryVertexUniforms));
-			model->CreateGeometryBindingTable(context);
+			model->RegisterGeometryBindless(context, managers->m_BindlessTable);
 		}
 
 		VkFormat positionsFormat = managers->m_ResourceManager->Get<SGBufferPositions>().m_Format;
 		VkFormat normalsFormat   = managers->m_ResourceManager->Get<SGBufferNormals>().m_Format;
 		VkFormat albedoFormat    = managers->m_ResourceManager->Get<SGBufferAlbedo>().m_Format;
 		VkFormat depthFormat     = managers->m_ResourceManager->Get<SGBufferDepth>().m_Format;
-
-		// Just get any descriptor set layout since they are the same for all the models atm
-		VkDescriptorSetLayout modelDescriptorSetLayout = managers->m_Modelmanager->GetModel(0)->GetModelDescriptorSetLayout();
 
 		m_GeometryPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_GeometryPipeline->SetVertexShader("shaders/geometry.vert.spv");
@@ -38,8 +35,8 @@ namespace NVulkanEngine
 		m_GeometryPipeline->AddColorAttachment(normalsFormat);
 		m_GeometryPipeline->AddColorAttachment(albedoFormat);
 		m_GeometryPipeline->AddDepthAttachment(depthFormat);
-		m_GeometryPipeline->AddPushConstantSlot(VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SMaterialFragmentPushConstants), 0);
-		m_GeometryPipeline->CreatePipeline(context, modelDescriptorSetLayout); 
+		m_GeometryPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SGeometryPushConstants), 0);
+		m_GeometryPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
 	}
 
 	void CGeometryNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -76,6 +73,7 @@ namespace NVulkanEngine
 		BeginRendering("GBuffers", context, commandBuffer, renderAttachments);
 
 		m_GeometryPipeline->BindPipeline(commandBuffer);
+		managers->m_BindlessTable->Bind(commandBuffer, m_GeometryPipeline->GetPipelineLayout(), m_GeometryPipeline->GetBindPoint());
 
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumModels(); i++)
 		{
@@ -84,12 +82,13 @@ namespace NVulkanEngine
 			//managers->m_DebugManager->DrawDebugAABB(model->GetAABB(), glm::vec3(1.0f, 1.0f, 0.0f));
 
 			model->BindVertexAndIndexBuffers(commandBuffer);
-			model->BindGeometryTable(context, commandBuffer, m_GeometryPipeline->GetPipelineLayout());
 			for (uint32_t j = 0; j < model->GetNumMeshes(); j++)
 			{
 				SMaterialMesh modelMesh = model->GetMesh(j);
-				SMaterialFragmentPushConstants material     = model->GetMaterial(modelMesh.m_MaterialId);
+				SGeometryPushConstants material     = model->GetMaterial(modelMesh.m_MaterialId);
 				material.m_UseAlbedoTexture = model->GetModelTexture() != nullptr;
+				material.m_GeometryBufferIndex = model->GetGeometryBufferIndex();
+				material.m_AlbedoTextureIndex  = model->GetAlbedoTextureIndex();
 
 				m_GeometryPipeline->PushConstants(commandBuffer, (void*)&material);
 				vkCmdDrawIndexed(commandBuffer, modelMesh.m_NumVertices, 1, modelMesh.m_StartIndex, 0, 0);

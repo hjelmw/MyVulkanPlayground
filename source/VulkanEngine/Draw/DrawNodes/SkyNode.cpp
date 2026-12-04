@@ -1,7 +1,7 @@
 #include "SkyNode.hpp"
 #include "ShadowNode.hpp"
 #include "Utils/Pipeline.hpp"
-#include "Utils/BindingTable.hpp"
+#include "Utils/BindlessTable.hpp"
 #include "ShaderConstants.hpp"
 
 #include <imgui.h>
@@ -39,10 +39,8 @@ namespace NVulkanEngine
 
 		m_AtmosphericsUniformBuffer = CreateUniformBuffer(context, m_AtmosphericsBufferMemory, sizeof(SAtmosphericsFragmentUniforms));
 
-		m_AtmosphericsTable = new CBindingTable();
-		m_AtmosphericsTable->AddSampledImageBinding(0, VK_SHADER_STAGE_FRAGMENT_BIT, depthAttachment.m_ImageView, depthAttachment.m_Format, context->m_LinearClampSampler);
-		m_AtmosphericsTable->AddUniformBufferBinding(1, VK_SHADER_STAGE_FRAGMENT_BIT, m_AtmosphericsUniformBuffer, sizeof(SAtmosphericsFragmentUniforms));
-		m_AtmosphericsTable->CreateBindings(context);
+		m_BindlessTable           = managers->m_BindlessTable;
+		m_AtmosphericsUniformHandle = m_BindlessTable->RegisterUniformBuffer(context, m_AtmosphericsUniformBuffer, sizeof(SAtmosphericsFragmentUniforms));
 
 		m_AtmosphericsPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_AtmosphericsPipeline->SetDebugName("Atmospherics Raymarch");
@@ -51,8 +49,8 @@ namespace NVulkanEngine
 		m_AtmosphericsPipeline->SetCullingMode(VK_CULL_MODE_NONE);
 		m_AtmosphericsPipeline->AddColorAttachment(atmosphericsAttachment.m_Format);
 		m_AtmosphericsPipeline->AddDepthAttachment(depthAttachment.m_Format);
-		m_AtmosphericsPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT, sizeof(SAtmosphericsVertexPushConstants), 0);
-		m_AtmosphericsPipeline->CreatePipeline(context, m_AtmosphericsTable->GetDescriptorSetLayout());
+		m_AtmosphericsPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SAtmosphericsPushConstants), 0);
+		m_AtmosphericsPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
 	}
 
 	void CSkyNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -109,11 +107,15 @@ namespace NVulkanEngine
 		glm::mat4 projectionMatrix = camera->GetProjectionMatrix();
 		glm::mat4 invViewProjectionMatrix = glm::inverse(projectionMatrix * viewMatrix);
 
-		SAtmosphericsVertexPushConstants vertexPushConstants{};
+		SAtmosphericsPushConstants vertexPushConstants{};
 		vertexPushConstants.m_InvViewProjectionMatrix = invViewProjectionMatrix;
 		vertexPushConstants.m_CameraFar = camera->GetFar();
 
 		CResourceManager* resourceManager = managers->m_ResourceManager;
+
+		// Looked up every frame so the indices are never stale after the resources are recreated on resize
+		vertexPushConstants.m_GBufferDepthIndex       = resourceManager->Get<NRenderResources::SGBufferDepth>().m_SampledHandle.m_Index;
+		vertexPushConstants.m_AtmosphericsBufferIndex = m_AtmosphericsUniformHandle.m_Index;
 		resourceManager->TransitionResource<NRenderResources::SGBufferDepth>(commandBuffer, VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL);
 		SRenderResource atmosphericsAttachment = resourceManager->TransitionResource<NRenderResources::SAtmosphericsSkyBox>(commandBuffer, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
@@ -121,7 +123,7 @@ namespace NVulkanEngine
 		BeginRendering("Skybox", context, commandBuffer, inscatteringAttachments);
 
 		m_AtmosphericsPipeline->BindPipeline(commandBuffer);
-		m_AtmosphericsTable->BindTable(context, commandBuffer, m_AtmosphericsPipeline->GetPipelineLayout());
+		managers->m_BindlessTable->Bind(commandBuffer, m_AtmosphericsPipeline->GetPipelineLayout(), m_AtmosphericsPipeline->GetBindPoint());
 		m_AtmosphericsPipeline->PushConstants(commandBuffer, (void*)&vertexPushConstants);
 
 		vkCmdDraw(commandBuffer, 3, 1, 0, 0);
@@ -136,10 +138,11 @@ namespace NVulkanEngine
 		vkDestroyBuffer(device, m_AtmosphericsUniformBuffer, nullptr);
 		vkFreeMemory(device, m_AtmosphericsBufferMemory, nullptr);
 
-		m_AtmosphericsTable->Cleanup(context);
+		m_BindlessTable->Release(m_AtmosphericsUniformHandle);
+		m_AtmosphericsUniformHandle = {};
+
 		m_AtmosphericsPipeline->Cleanup(context);
 
-		delete m_AtmosphericsTable;
 		delete m_AtmosphericsPipeline;
 	}
 

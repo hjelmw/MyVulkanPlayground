@@ -1,5 +1,5 @@
 #include "Model.hpp"
-#include <Draw/DrawNodes/Utils/BindingTable.hpp>
+#include <Draw/DrawNodes/Utils/BindlessTable.hpp>
 
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tinyobjloader/tiny_obj_loader.h>
@@ -98,7 +98,7 @@ namespace NVulkanEngine
 
 		for (const auto& material: materials)
 		{
-			SMaterialFragmentPushConstants newMaterial;
+			SGeometryPushConstants newMaterial;
 
 			tinyobj::real_t cr = material.diffuse[0];
 			tinyobj::real_t cg = material.diffuse[1];
@@ -435,12 +435,7 @@ namespace NVulkanEngine
 		return m_Meshes[index];
 	}
 
-	VkDescriptorSetLayout CModel::GetModelDescriptorSetLayout()
-	{
-		return m_GeometryTable->GetDescriptorSetLayout();
-	}
-	
-	SMaterialFragmentPushConstants CModel::GetMaterial(uint32_t materialId)
+	SGeometryPushConstants CModel::GetMaterial(uint32_t materialId)
 	{
 		return m_Materials[materialId];
 	}
@@ -450,20 +445,29 @@ namespace NVulkanEngine
 		return m_NumIndices;
 	}
 
-	void CModel::CreateGeometryBindingTable(SRuntimeContext* context)
+	void CModel::RegisterGeometryBindless(SRuntimeContext* context, CBindlessTable* bindlessTable)
 	{
-		m_GeometryTable = new CBindingTable();
-		m_GeometryTable->AddUniformBufferBinding(0, VK_SHADER_STAGE_VERTEX_BIT, m_GeometryBuffer.m_Buffer, m_GeometryBufferSize);
-		m_GeometryTable->AddSampledImageBinding(1, VK_SHADER_STAGE_FRAGMENT_BIT, m_UsesModelTexture ? m_ModelTexture->GetTextureImageView() : VK_NULL_HANDLE, m_UsesModelTexture ? m_ModelTexture->GetTextureFormat() : VK_FORMAT_UNDEFINED, context->m_LinearRepeatSampler);
-		m_GeometryTable->CreateBindings(context);
+		m_BindlessTable = bindlessTable;
+
+		// Draw nodes are recreated on resize and register again, so give the old slots back first
+		m_BindlessTable->Release(m_GeometryBufferHandle);
+		m_BindlessTable->Release(m_AlbedoTextureHandle);
+		m_AlbedoTextureHandle = {};
+
+		m_GeometryBufferHandle = m_BindlessTable->RegisterUniformBuffer(context, m_GeometryBuffer.m_Buffer, m_GeometryBufferSize);
+
+		if (m_UsesModelTexture)
+		{
+			m_AlbedoTextureHandle = m_BindlessTable->RegisterSampledImage(context, m_ModelTexture->GetTextureImageView(), context->m_LinearRepeatSampler, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+		}
 	}
 
-	void CModel::CreateShadowBindingTable(SRuntimeContext* context)
+	void CModel::RegisterShadowBindless(SRuntimeContext* context, CBindlessTable* bindlessTable)
 	{
-		m_ShadowTable = new CBindingTable();
-		m_ShadowTable->AddUniformBufferBinding(0, VK_SHADER_STAGE_VERTEX_BIT, m_ShadowBuffer.m_Buffer, m_ShadowBufferSize);
-		m_ShadowTable->AddSampledImageBinding(1, VK_SHADER_STAGE_FRAGMENT_BIT, VK_NULL_HANDLE, VK_FORMAT_UNDEFINED, context->m_LinearRepeatSampler);
-		m_ShadowTable->CreateBindings(context);
+		m_BindlessTable = bindlessTable;
+
+		m_BindlessTable->Release(m_ShadowBufferHandle);
+		m_ShadowBufferHandle = m_BindlessTable->RegisterUniformBuffer(context, m_ShadowBuffer.m_Buffer, m_ShadowBufferSize);
 	}
 
 	void CModel::BindVertexAndIndexBuffers(VkCommandBuffer commandBuffer)
@@ -475,16 +479,6 @@ namespace NVulkanEngine
 
 		vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, vertexOffsets);
 		vkCmdBindIndexBuffer(commandBuffer, m_IndexBuffer, indexOfssets, VK_INDEX_TYPE_UINT32);
-	}
-
-	void CModel::BindGeometryTable(SRuntimeContext* context, VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout)
-	{
-		m_GeometryTable->BindTable(context, commandBuffer, pipelineLayout);
-	}
-
-	void CModel::BindShadowTable(SRuntimeContext* context, VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout)
-	{
-		m_ShadowTable->BindTable(context, commandBuffer, pipelineLayout);
 	}
 
 	void CModel::Cleanup(SRuntimeContext* context)
@@ -505,17 +499,15 @@ namespace NVulkanEngine
 		vkDestroyBuffer(context->m_VulkanDevice, m_ShadowBuffer.m_Buffer, nullptr);
 		vkFreeMemory(context->m_VulkanDevice, m_ShadowBuffer.m_Memory, nullptr);
 
-		// Terrain models are only drawn in the shadow pass so they don't have a geometry table
-		if (m_GeometryTable)
+		// Terrain models are only drawn in the shadow pass so they have no geometry buffer or texture slots. Release does nothing for those
+		if (m_BindlessTable)
 		{
-			m_GeometryTable->Cleanup(context);
-			delete m_GeometryTable;
-		}
-
-		if (m_ShadowTable)
-		{
-			m_ShadowTable->Cleanup(context);
-			delete m_ShadowTable;
+			m_BindlessTable->Release(m_GeometryBufferHandle);
+			m_BindlessTable->Release(m_AlbedoTextureHandle);
+			m_BindlessTable->Release(m_ShadowBufferHandle);
+			m_GeometryBufferHandle = {};
+			m_AlbedoTextureHandle  = {};
+			m_ShadowBufferHandle   = {};
 		}
 
 		if(m_ModelTexture)

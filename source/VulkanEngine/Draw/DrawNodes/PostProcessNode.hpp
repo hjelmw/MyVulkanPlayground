@@ -9,7 +9,6 @@
 namespace NVulkanEngine
 {
 	class CPipeline;
-	class CBindingTable;
 
 	class CPostProcessNode : public CDrawNode
 	{
@@ -25,8 +24,6 @@ namespace NVulkanEngine
 		// Must match local_size_x/y in postprocess.comp
 		static constexpr uint32_t s_WorkGroupSize = 8;
 
-		// Pipeline & shader binding
-		CBindingTable* m_PostProcessTable    = nullptr;
-		CPipeline*     m_PostProcessPipeline = nullptr;
+		CPipeline* m_PostProcessPipeline = nullptr;
 	};
 }

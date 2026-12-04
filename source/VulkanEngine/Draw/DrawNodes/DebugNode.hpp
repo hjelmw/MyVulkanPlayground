@@ -11,7 +11,6 @@
 namespace NVulkanEngine
 {
 	class CPipeline;
-	class CBindingTable;
 
 	class CDebugNode : public CDrawNode
 	{
@@ -26,8 +25,6 @@ namespace NVulkanEngine
 
 	private:
 
-		// Shadow Uniform Buffer
-		CPipeline*     m_DebugPipeline = nullptr;
-		CBindingTable* m_DebugTable    = nullptr;
+		CPipeline* m_DebugPipeline = nullptr;
 	};
 }

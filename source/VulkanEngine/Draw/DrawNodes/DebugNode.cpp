@@ -1,6 +1,5 @@
 #include "DebugNode.hpp"
 #include "Utils/Pipeline.hpp"
-#include "Utils/BindingTable.hpp"
 #include "Managers/DebugManager.hpp"
 #include "ShaderConstants.hpp"
 
@@ -11,11 +10,8 @@ namespace NVulkanEngine
 	{
 		VkFormat sceneColorFormat = managers->m_ResourceManager->Get<NRenderResources::SSceneColor>().m_Format;
 
-		SUniformBufferResource debugUniformBuffer = managers->m_ResourceManager->AddUniformBuffer(context, "DebugLines Uniforms", EBufferIndices::DebugLines, sizeof(SDebugVertexUniforms));
-
-		m_DebugTable = new CBindingTable();
-		m_DebugTable->AddUniformBufferBinding(0, VK_SHADER_STAGE_VERTEX_BIT, debugUniformBuffer.m_Buffer, sizeof(SDebugVertexUniforms));
-		m_DebugTable->CreateBindings(context);
+		// The resource manager registers the buffer in the bindless table, see Draw for the index
+		managers->m_ResourceManager->AddUniformBuffer(context, "DebugLines Uniforms", EBufferIndices::DebugLines, sizeof(SDebugVertexUniforms));
 
 		m_DebugPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_DebugPipeline->SetDebugName("Debug Lines");
@@ -27,7 +23,8 @@ namespace NVulkanEngine
 		m_DebugPipeline->AddVertexAttribute(0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SDebugVertexLine, m_Position));
 		m_DebugPipeline->AddVertexAttribute(1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SDebugVertexLine, m_Color));
 		m_DebugPipeline->AddColorAttachment(sceneColorFormat);
-		m_DebugPipeline->CreatePipeline(context, m_DebugTable->GetDescriptorSetLayout());
+		m_DebugPipeline->AddPushConstantSlot(VK_SHADER_STAGE_VERTEX_BIT, sizeof(SDebugPushConstants), 0);
+		m_DebugPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
 	}
 
 	void CDebugNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -61,7 +58,11 @@ namespace NVulkanEngine
 		BeginRendering("Debug Rendering", context, commandBuffer, { sceneColorAttachment });
 
 		m_DebugPipeline->BindPipeline(commandBuffer);
-		m_DebugTable->BindTable(context, commandBuffer, m_DebugPipeline->GetPipelineLayout());
+		managers->m_BindlessTable->Bind(commandBuffer, m_DebugPipeline->GetPipelineLayout(), m_DebugPipeline->GetBindPoint());
+
+		SDebugPushConstants constants{};
+		constants.m_DebugBufferIndex = resourceManager->GetBufferResource(EBufferIndices::DebugLines).m_BindlessHandle.m_Index;
+		m_DebugPipeline->PushConstants(commandBuffer, &constants);
 
 		VkBuffer debugLinesVertexBuffers[] = { debugManager->GetDebugLinesVertexBuffer() };
 		VkDeviceSize vertexOffsets[] = { 0 };
@@ -75,10 +76,9 @@ namespace NVulkanEngine
 
 	void CDebugNode::Cleanup(SRuntimeContext* context)
 	{
-		m_DebugTable->Cleanup(context);
 		m_DebugPipeline->Cleanup(context);
 
-		delete m_DebugTable;
+		delete m_DebugPipeline;
 	}
 
 };

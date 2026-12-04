@@ -1,22 +1,17 @@
 #include "PostProcessNode.hpp"
 #include "Utils/Pipeline.hpp"
-#include "Utils/BindingTable.hpp"
+#include "Utils/BindlessTable.hpp"
 #include "ShaderConstants.hpp"
 
 namespace NVulkanEngine
 {
 	void CPostProcessNode::Init(SRuntimeContext* context, SGraphicsManagers* managers)
 	{
-		const SRenderResource sceneColorAttachment = managers->m_ResourceManager->Get<NRenderResources::SSceneColor>();
-
-		m_PostProcessTable = new CBindingTable();
-		m_PostProcessTable->AddStorageImageBinding(0, VK_SHADER_STAGE_COMPUTE_BIT, sceneColorAttachment.m_ImageView);
-		m_PostProcessTable->CreateBindings(context);
-
 		m_PostProcessPipeline = new CPipeline(EPipelineType::COMPUTE);
 		m_PostProcessPipeline->SetDebugName("Post Process");
 		m_PostProcessPipeline->SetComputeShader("shaders/postprocess.comp.spv");
-		m_PostProcessPipeline->CreatePipeline(context, m_PostProcessTable->GetDescriptorSetLayout());
+		m_PostProcessPipeline->AddPushConstantSlot(VK_SHADER_STAGE_COMPUTE_BIT, sizeof(SPostProcessPushConstants), 0);
+		m_PostProcessPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
 	}
 
 	void CPostProcessNode::Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer)
@@ -28,7 +23,12 @@ namespace NVulkanEngine
 		BeginMarker(context->m_VulkanInstance, commandBuffer, "Post Process", markerColor);
 
 		m_PostProcessPipeline->BindPipeline(commandBuffer);
-		m_PostProcessTable->BindTable(context, commandBuffer, m_PostProcessPipeline->GetPipelineLayout(), m_PostProcessPipeline->GetBindPoint());
+		managers->m_BindlessTable->Bind(commandBuffer, m_PostProcessPipeline->GetPipelineLayout(), m_PostProcessPipeline->GetBindPoint());
+
+		// Looked up every frame so the index is never stale after the resources are recreated on resize
+		SPostProcessPushConstants constants{};
+		constants.m_SceneColorIndex = managers->m_ResourceManager->Get<NRenderResources::SSceneColor>().m_StorageHandle.m_Index;
+		m_PostProcessPipeline->PushConstants(commandBuffer, &constants);
 
 		// Round up so the work groups cover the entire image
 		const VkExtent2D resolution = context->m_RenderResolution;
@@ -41,10 +41,8 @@ namespace NVulkanEngine
 
 	void CPostProcessNode::Cleanup(SRuntimeContext* context)
 	{
-		m_PostProcessTable->Cleanup(context);
 		m_PostProcessPipeline->Cleanup(context);
 
-		delete m_PostProcessTable;
 		delete m_PostProcessPipeline;
 	}
 }

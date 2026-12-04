@@ -65,8 +65,6 @@ struct SMaterialMesh
 
 namespace NVulkanEngine
 {
-	class CBindingTable;
-
 	class CModel
 	{
 	public:
@@ -98,8 +96,15 @@ namespace NVulkanEngine
 		CTexture*          GetModelTexture();
 		void               SetModelTexture(CTexture* texture);
 
-		void               CreateGeometryBindingTable(SRuntimeContext* context);
-		void               CreateShadowBindingTable(SRuntimeContext* context);
+		// Registers the geometry UBO and the model texture (if there is one) in the bindless table. Needs the buffer from CreateGeometryMemoryBuffer
+		void               RegisterGeometryBindless(SRuntimeContext* context, CBindlessTable* bindlessTable);
+		// Registers the shadow UBO in the bindless table. Needs the buffer from CreateShadowMemoryBuffer
+		void               RegisterShadowBindless(SRuntimeContext* context, CBindlessTable* bindlessTable);
+
+		// Slots in the bindless arrays to hand to the shaders
+		uint32_t           GetGeometryBufferIndex() const { return m_GeometryBufferHandle.m_Index; }
+		uint32_t           GetAlbedoTextureIndex() const  { return m_AlbedoTextureHandle.m_Index; } // Invalid if the model has no texture
+		uint32_t           GetShadowBufferIndex() const   { return m_ShadowBufferHandle.m_Index; }
 
 		// Creates the geometry and shadow UBOs. Fetch with functions just below this
 		void               CreateGeometryMemoryBuffer(SRuntimeContext* context, const VkDeviceSize size);
@@ -108,20 +113,16 @@ namespace NVulkanEngine
 		SUniformMemoryBuffer GetGeometryMemoryBuffer();
 		SUniformMemoryBuffer GetShadowMemoryBuffer();
 
-		VkDescriptorSetLayout GetModelDescriptorSetLayout();
-
 		uint32_t           GetNumMeshes();
 		SMaterialMesh      GetMesh(const uint32_t index);
 		
 		uint32_t           GetTotalNumIndices();
 
 		// Get number of indices of model
-		SMaterialFragmentPushConstants     GetMaterial(uint32_t materialId);
+		SGeometryPushConstants     GetMaterial(uint32_t materialId);
 
 		// Bind vertex and index buffers for a mesh
 		void               BindVertexAndIndexBuffers(VkCommandBuffer commandBuffer);
-		void               BindGeometryTable(SRuntimeContext* context, VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout);
-		void               BindShadowTable(SRuntimeContext* context, VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout);
 
 		// Cleanup model and meshes
 		void               Cleanup(SRuntimeContext* context);
@@ -131,7 +132,7 @@ namespace NVulkanEngine
 		std::string            m_ModelTexturePath   = "Uninitialized";
 
 		std::vector<SMaterialMesh>          m_Meshes        = {};
-		std::vector<SMaterialFragmentPushConstants>         m_Materials     = {};
+		std::vector<SGeometryPushConstants>         m_Materials     = {};
 			
 		std::vector<SModelVertex>   m_Vertices      = {};
 		std::vector<uint32_t>       m_Indices       = {};
@@ -162,8 +163,11 @@ namespace NVulkanEngine
 
 		bool                   m_IsTerrainModel     = false;
 
-		CBindingTable*         m_GeometryTable      = nullptr;
-		CBindingTable*         m_ShadowTable        = nullptr;
+		// Slots in the bindless table. Cleanup doesn't get the table so the model remembers it
+		CBindlessTable*        m_BindlessTable      = nullptr;
+		SBindlessHandle        m_GeometryBufferHandle = {};
+		SBindlessHandle        m_AlbedoTextureHandle  = {};
+		SBindlessHandle        m_ShadowBufferHandle   = {};
 
 		// Load a model .obj file using relative path
 		bool LoadModel(const std::string modelFilepath, const std::string materialSearchPath);

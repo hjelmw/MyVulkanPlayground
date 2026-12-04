@@ -1,9 +1,17 @@
 #version 450
+#extension GL_EXT_nonuniform_qualifier : require // Needed to index the unsized descriptor arrays
 
 #include "ShaderConstants.hpp"
 
-layout (binding = 0) uniform sampler2D GBufferDepth;
-layout (binding = 1) uniform AtmosphericsUniforms{ SAtmosphericsFragmentUniforms SAtmosphericsFragmentConstants; };
+// Global bindless arrays, same layout for every shader. See CBindlessTable
+layout (set = 0, binding = 1) uniform sampler2D SampledImages[];
+layout (set = 0, binding = 2) uniform AtmosphericsUniforms { SAtmosphericsFragmentUniforms m_Data; } AtmosphericsBuffers[];
+
+layout( push_constant ) uniform constants{ SAtmosphericsPushConstants SAtmosphericsVertexConstants; };
+
+// The indices come from a push constant so they are the same for the whole draw
+#define GBufferDepth                  SampledImages[SAtmosphericsVertexConstants.m_GBufferDepthIndex]
+#define SAtmosphericsFragmentConstants AtmosphericsBuffers[SAtmosphericsVertexConstants.m_AtmosphericsBufferIndex].m_Data
 
 layout (location = 0) in  vec2 inUV;
 layout (location = 1) in  vec3 inCameraRayDir;

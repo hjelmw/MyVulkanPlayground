@@ -56,6 +56,7 @@ namespace NVulkanEngine
 		CLightManager*      m_LightManager      = nullptr;
 		CDebugManager*      m_DebugManager      = nullptr;
 		CResourceManager*   m_ResourceManager   = nullptr;
+		CBindlessTable*     m_BindlessTable     = nullptr;
 	};
 
 	class CDrawNode

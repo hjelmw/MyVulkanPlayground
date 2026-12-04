@@ -1,17 +1,23 @@
 #version 450
+#extension GL_EXT_nonuniform_qualifier : require
 #define NUM_LIGHTS 1
 
 #include "ShaderConstants.hpp"
 
-// Texture sampler G-Buffer
-layout (binding = 0) uniform sampler2D GBufferPositions;
-layout (binding = 1) uniform sampler2D GBufferNormals;
-layout (binding = 2) uniform sampler2D GBufferAlbedo;
-layout (binding = 3) uniform sampler2D GBufferDepth;
-layout (binding = 4) uniform sampler2D ShadowMapBuffer;
-layout (binding = 5) uniform sampler2D AtmosphericsBuffer;
+// Global bindless arrays, same layout for every shader. See CBindlessTable
+layout (set = 0, binding = 1) uniform sampler2D SampledImages[];
+layout (set = 0, binding = 2) uniform Lighting { SDeferredLightingFragmentUniforms m_Data; } LightingBuffers[];
 
-layout (binding = 6) uniform Lighting{ SDeferredLightingFragmentUniforms SDeferredLightingConstants; };
+layout (push_constant) uniform DeferredLighting { SDeferredLightingPushConstants SDeferredLightingPush; };
+
+// The indices come from a push constant so they are the same for the whole draw
+#define GBufferPositions         SampledImages[SDeferredLightingPush.m_GBufferPositionsIndex]
+#define GBufferNormals           SampledImages[SDeferredLightingPush.m_GBufferNormalsIndex]
+#define GBufferAlbedo            SampledImages[SDeferredLightingPush.m_GBufferAlbedoIndex]
+#define GBufferDepth             SampledImages[SDeferredLightingPush.m_GBufferDepthIndex]
+#define ShadowMapBuffer          SampledImages[SDeferredLightingPush.m_ShadowMapIndex]
+#define AtmosphericsBuffer       SampledImages[SDeferredLightingPush.m_AtmosphericsIndex]
+#define SDeferredLightingConstants LightingBuffers[SDeferredLightingPush.m_LightingBufferIndex].m_Data
 
 layout (location = 0) in  vec2 inUV;
 layout (location = 0) out vec4 outFragColor;

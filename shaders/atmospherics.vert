@@ -5,7 +5,8 @@
 layout (location = 0) out vec2 outUV;
 layout (location = 1) out vec3 outCameraRayDir;
 
-layout( push_constant ) uniform constants{ SAtmosphericsVertexPushConstants SAtmosphericsVertexConstants; };
+// Same block as in atmospherics.frag, the vertex shader only needs the ray matrix and far plane
+layout( push_constant ) uniform constants{ SAtmosphericsPushConstants SAtmosphericsVertexConstants; };
 
 void main() 
 {

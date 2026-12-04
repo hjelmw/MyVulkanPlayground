@@ -1,7 +1,7 @@
 #include "LightingNode.hpp"
 #include "ShadowNode.hpp"
 #include "Utils/Pipeline.hpp"
-#include "Utils/BindingTable.hpp"
+#include "Utils/BindlessTable.hpp"
 #include "ShaderConstants.hpp"
 
 
@@ -20,27 +20,13 @@ namespace NVulkanEngine
 	{
 		using namespace NRenderResources;
 
-		const SRenderResource positionsAttachment    = managers->m_ResourceManager->Get<SGBufferPositions>();
-		const SRenderResource normalsAttachment      = managers->m_ResourceManager->Get<SGBufferNormals>();
-		const SRenderResource albedoAttachment       = managers->m_ResourceManager->Get<SGBufferAlbedo>();
-		const SRenderResource depthAttachment        = managers->m_ResourceManager->Get<SGBufferDepth>();
-		const SRenderResource shadowMapAttachment    = managers->m_ResourceManager->Get<SSunShadowMap>();
-		const SRenderResource atmosphericsAttachment = managers->m_ResourceManager->Get<SAtmosphericsSkyBox>();
-
 		m_DeferredUniformBuffer = CreateUniformBuffer(context, m_DeferredLightBufferMemory, sizeof(SDeferredLightingFragmentUniforms));
 
-		m_DeferredTable = new CBindingTable();
-		m_DeferredTable->AddSampledImageBinding(0,  VK_SHADER_STAGE_FRAGMENT_BIT, positionsAttachment.m_ImageView,    positionsAttachment.m_Format,    context->m_LinearClampSampler);
-		m_DeferredTable->AddSampledImageBinding(1,  VK_SHADER_STAGE_FRAGMENT_BIT, normalsAttachment.m_ImageView,      normalsAttachment.m_Format,      context->m_LinearClampSampler);
-		m_DeferredTable->AddSampledImageBinding(2,  VK_SHADER_STAGE_FRAGMENT_BIT, albedoAttachment.m_ImageView,       albedoAttachment.m_Format,       context->m_LinearClampSampler);
-		m_DeferredTable->AddSampledImageBinding(3,  VK_SHADER_STAGE_FRAGMENT_BIT, depthAttachment.m_ImageView,        depthAttachment.m_Format,        context->m_LinearClampSampler);
-		m_DeferredTable->AddSampledImageBinding(4,  VK_SHADER_STAGE_FRAGMENT_BIT, shadowMapAttachment.m_ImageView,    shadowMapAttachment.m_Format,    context->m_LinearClampSampler);
-		m_DeferredTable->AddSampledImageBinding(5,  VK_SHADER_STAGE_FRAGMENT_BIT, atmosphericsAttachment.m_ImageView, atmosphericsAttachment.m_Format, context->m_LinearClampSampler);
-		m_DeferredTable->AddUniformBufferBinding(6, VK_SHADER_STAGE_FRAGMENT_BIT, m_DeferredUniformBuffer, sizeof(SDeferredLightingFragmentUniforms));
-		m_DeferredTable->CreateBindings(context);
+		m_BindlessTable         = managers->m_BindlessTable;
+		m_DeferredUniformHandle = m_BindlessTable->RegisterUniformBuffer(context, m_DeferredUniformBuffer, sizeof(SDeferredLightingFragmentUniforms));
 
 		const VkFormat sceneColorAttachmentFormat = managers->m_ResourceManager->Get<SSceneColor>().m_Format;
-		const VkFormat depthFormat = depthAttachment.m_Format;
+		const VkFormat depthFormat = managers->m_ResourceManager->Get<SGBufferDepth>().m_Format;
 
 		m_DeferredPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_DeferredPipeline->SetVertexShader("shaders/deferred.vert.spv");
@@ -48,7 +34,8 @@ namespace NVulkanEngine
 		m_DeferredPipeline->SetCullingMode(VK_CULL_MODE_FRONT_BIT);
 		m_DeferredPipeline->AddColorAttachment(sceneColorAttachmentFormat);
 		m_DeferredPipeline->AddDepthAttachment(depthFormat);
-		m_DeferredPipeline->CreatePipeline(context, m_DeferredTable->GetDescriptorSetLayout());
+		m_DeferredPipeline->AddPushConstantSlot(VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SDeferredLightingPushConstants), 0);
+		m_DeferredPipeline->CreatePipeline(context, managers->m_BindlessTable->GetDescriptorSetLayout());
 	}
 
 	void CLightingNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
@@ -95,9 +82,20 @@ namespace NVulkanEngine
 		std::vector<SRenderResource> sceneColorAttachments = { sceneColorAttachment };
 		BeginRendering("Deferred Lighting", context, commandBuffer, sceneColorAttachments);
 
-		m_DeferredTable->BindTable(context, commandBuffer, m_DeferredPipeline->GetPipelineLayout());
+		managers->m_BindlessTable->Bind(commandBuffer, m_DeferredPipeline->GetPipelineLayout(), m_DeferredPipeline->GetBindPoint());
 		m_DeferredPipeline->BindPipeline(commandBuffer);
-		
+
+		// Looked up every frame so the indices are never stale after the resources are recreated on resize
+		SDeferredLightingPushConstants constants{};
+		constants.m_GBufferPositionsIndex = resourceManager->Get<SGBufferPositions>().m_SampledHandle.m_Index;
+		constants.m_GBufferNormalsIndex   = resourceManager->Get<SGBufferNormals>().m_SampledHandle.m_Index;
+		constants.m_GBufferAlbedoIndex    = resourceManager->Get<SGBufferAlbedo>().m_SampledHandle.m_Index;
+		constants.m_GBufferDepthIndex     = resourceManager->Get<SGBufferDepth>().m_SampledHandle.m_Index;
+		constants.m_ShadowMapIndex        = resourceManager->Get<SSunShadowMap>().m_SampledHandle.m_Index;
+		constants.m_AtmosphericsIndex     = resourceManager->Get<SAtmosphericsSkyBox>().m_SampledHandle.m_Index;
+		constants.m_LightingBufferIndex   = m_DeferredUniformHandle.m_Index;
+		m_DeferredPipeline->PushConstants(commandBuffer, &constants);
+
 		// Draw single triangle covering entire screen. See deferred.vert
 		vkCmdDraw(commandBuffer, 3, 1, 0, 0);
 
@@ -109,10 +107,11 @@ namespace NVulkanEngine
 		vkDestroyBuffer(context->m_VulkanDevice, m_DeferredUniformBuffer, nullptr);
 		vkFreeMemory(context->m_VulkanDevice, m_DeferredLightBufferMemory, nullptr);
 
-		m_DeferredTable->Cleanup(context);
+		m_BindlessTable->Release(m_DeferredUniformHandle);
+		m_DeferredUniformHandle = {};
+
 		m_DeferredPipeline->Cleanup(context);
 
-		delete m_DeferredTable;
 		delete m_DeferredPipeline;
 	}
 }

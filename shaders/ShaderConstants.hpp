@@ -34,7 +34,7 @@ struct SGeometryVertexUniforms
 	mat4 m_ProjectionMatrix INIT_MAT4;
 };
 
-struct SMaterialFragmentPushConstants
+struct SGeometryPushConstants
 {
 	vec4  m_Diffuse           INIT_VEC4;
 	//
@@ -45,7 +45,15 @@ struct SMaterialFragmentPushConstants
 	//
 	float m_Transparency      INIT_FLOAT;
 	float m_Reflectivity      INIT_FLOAT;
-	int   m_UseAlbedoTexture  INIT_INTEGER; // int and not bool, a C++ bool is 1 byte but a GLSL bool is 4
+	int   m_UseAlbedoTexture  INIT_INTEGER;
+	//
+	uint  m_GeometryBufferIndex INIT_INTEGER;
+	uint  m_AlbedoTextureIndex  INIT_INTEGER;
+};
+
+struct SShadowPushConstants
+{
+	uint m_ShadowBufferIndex INIT_INTEGER; // Uniform buffer holding SGeometryVertexUniforms
 };
 
 struct SLightData
@@ -79,11 +87,14 @@ struct STerrainVertexPushConstants
 	mat4 m_ModelMatrix          INIT_MAT4;
 };
 
-struct SAtmosphericsVertexPushConstants
+struct SAtmosphericsPushConstants
 {
 	mat4  m_InvViewProjectionMatrix INIT_MAT4;
 	//
 	float m_CameraFar               INIT_FLOAT;
+	//
+	uint  m_GBufferDepthIndex       INIT_INTEGER;
+	uint  m_AtmosphericsBufferIndex INIT_INTEGER;
 };
 
 struct SAtmosphericsFragmentUniforms
@@ -119,6 +130,28 @@ struct SAtmosphericsFragmentUniforms
 struct SDebugVertexUniforms
 {
 	mat4 m_ViewProjectionMatrix INIT_MAT4;
+};
+
+struct SDebugPushConstants
+{
+	uint m_DebugBufferIndex INIT_INTEGER; // Uniform buffer holding SDebugVertexUniforms
+};
+
+// Slots in the bindless arrays, see CBindlessTable
+struct SDeferredLightingPushConstants
+{
+	uint m_GBufferPositionsIndex INIT_INTEGER; // Sampled images
+	uint m_GBufferNormalsIndex   INIT_INTEGER;
+	uint m_GBufferAlbedoIndex    INIT_INTEGER;
+	uint m_GBufferDepthIndex     INIT_INTEGER;
+	uint m_ShadowMapIndex        INIT_INTEGER;
+	uint m_AtmosphericsIndex     INIT_INTEGER;
+	uint m_LightingBufferIndex   INIT_INTEGER; // Uniform buffer holding SDeferredLightingFragmentUniforms
+};
+
+struct SPostProcessPushConstants
+{
+	uint m_SceneColorIndex INIT_INTEGER; // Slot in the bindless storage image array
 };
 
 

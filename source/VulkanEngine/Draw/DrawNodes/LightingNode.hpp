@@ -9,7 +9,6 @@
 namespace NVulkanEngine
 {
 	class CPipeline;
-	class CBindingTable;
 
 	class CLightingNode : public CDrawNode
 	{
@@ -27,8 +26,10 @@ namespace NVulkanEngine
 		VkBuffer       m_DeferredUniformBuffer       = VK_NULL_HANDLE;
 		VkDeviceMemory m_DeferredLightBufferMemory   = VK_NULL_HANDLE;
 
-		// Pipeline & shader binding
-		CBindingTable* m_DeferredTable               = nullptr;
-		CPipeline*     m_DeferredPipeline            = nullptr;
+		// The uniform buffer is ours so we register it, and release it again in Cleanup which doesn't get the managers
+		CBindlessTable* m_BindlessTable              = nullptr;
+		SBindlessHandle m_DeferredUniformHandle      = {};
+
+		CPipeline*      m_DeferredPipeline           = nullptr;
 	};
 }

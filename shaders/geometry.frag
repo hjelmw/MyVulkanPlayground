@@ -1,8 +1,10 @@
 #version 450
+#extension GL_EXT_nonuniform_qualifier : require // Needed to index the unsized descriptor arrays
 
 #include "ShaderConstants.hpp"
 
-layout (binding = 1) uniform sampler2D samplerColor;
+// Global bindless sampled images, same layout for every shader. See CBindlessTable
+layout (set = 0, binding = 1) uniform sampler2D SampledImages[];
 
 layout (location = 0) in vec3 inNormal;
 layout (location = 1) in vec2 inUV;
@@ -15,7 +17,10 @@ layout (location = 1) out vec4 outNormal;
 layout (location = 2) out vec4 outAlbedo;
 
 //material push constants block
-layout( push_constant ) uniform Material { SMaterialFragmentPushConstants SMaterialConstants; };
+layout( push_constant ) uniform Material { SGeometryPushConstants SMaterialConstants; };
+
+// The index comes from a push constant so it is the same for the whole draw. Only used if m_UseAlbedoTexture is set
+#define samplerColor SampledImages[SMaterialConstants.m_AlbedoTextureIndex]
 
 float LinearizeDepth(float d,float zNear, float zFar)
 {
