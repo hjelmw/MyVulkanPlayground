@@ -1,5 +1,8 @@
 #pragma once
 
+#include <typeindex>
+#include <vector>
+
 #include <Core/GraphicsContext.hpp>
 #include <Core/VulkanGraphicsEngineUtils.hpp>
 
@@ -58,6 +61,8 @@ namespace NVulkanEngine
 	class CDrawNode
 	{
 	public:
+		virtual ~CDrawNode() = default; // Nodes are owned and deleted through CDrawNode pointers by CDrawGraph
+
 		virtual void Init(SRuntimeContext* context, SGraphicsManagers* managers);
 		virtual void UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers);
 		virtual void Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer);
@@ -108,7 +113,15 @@ namespace NVulkanEngine
 			m_ResourceUses.push_back(resourceUse);
 		}
 
+		// For ordering that no resource expresses, e.g. this node's Init needs something another node's Init creates
+		template<class TNode>
+		void RunsAfter()
+		{
+			m_RunsAfter.push_back(std::type_index(typeid(TNode)));
+		}
+
 		const std::vector<SRenderResourceUse>& GetResourceUses() const { return m_ResourceUses; }
+		const std::vector<std::type_index>&    GetRunsAfter() const    { return m_RunsAfter; }
 
 	protected:
 		void GenerateMipmaps(
@@ -131,5 +144,6 @@ namespace NVulkanEngine
 
 	private:
 		std::vector<SRenderResourceUse> m_ResourceUses;
+		std::vector<std::type_index>    m_RunsAfter; // Node types this node has to run after
 	};
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include "DrawNodes/DrawNode.hpp"
@@ -13,7 +14,7 @@ namespace NVulkanEngine
 	class CDrawGraph
 	{
 	public:
-		void Add(CDrawNode* node);
+		void Add(std::unique_ptr<CDrawNode> node); // The graph takes ownership of the node
 		void Compile(const CResourceManager* resourceManager); // Needs the resources to tell depth from color images
 
 		void Init(SRuntimeContext* context, SGraphicsManagers* managers);
@@ -32,12 +33,12 @@ namespace NVulkanEngine
 
 		struct SCompiledNode
 		{
-			CDrawNode*                       m_Node = nullptr;
+			CDrawNode*                       m_Node = nullptr; // Non-owning, points into m_Nodes
 			std::vector<SResourceTransition> m_Transitions;
 		};
 
-		std::vector<CDrawNode*>     m_PendingNodes;
-		std::vector<SCompiledNode>  m_ExecutionOrder;
-		bool                        m_IsCompiled = false;
+		std::vector<std::unique_ptr<CDrawNode>> m_Nodes; // Owns every node, in insertion order
+		std::vector<SCompiledNode>              m_CompiledNodes;
+		bool                                    m_IsCompiled = false;
 	};
 };

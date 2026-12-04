@@ -27,6 +27,8 @@ class CDrawNode;
 
 namespace NVulkanEngine
 {
+    class CSceneRenderer;
+
     class CVulkanGraphicsEngine
     {
     public:
@@ -77,7 +79,6 @@ namespace NVulkanEngine
 
         // Create scene
         void CreateModels();
-        void ConfigureDrawOrder();
         void InitDrawNodes();
         void InitManagers();
 
@@ -101,7 +102,7 @@ namespace NVulkanEngine
         void     ProcessGLFWMouseInput(GLFWwindow* window, int button, int action, int mods);
         void     ResizeGLFWFrame(GLFWwindow* window, int newWidth, int newHeight);
 
-        void     RecordDrawNodes(VkCommandBuffer commandBuffer);
+        void     RecordDrawCommands(VkCommandBuffer commandBuffer);
         void	 RenderImGuiDrawData(uint32_t imageIndex);
         void     DoImGuiViewport();
 
@@ -113,7 +114,8 @@ namespace NVulkanEngine
 
         SInternalContext* m_Context        = nullptr;
         SRuntimeContext*  m_RuntimeContext = nullptr;
-        CSwapchain*       m_Swapchain = nullptr;
+        CSwapchain*       m_Swapchain      = nullptr;
+        CSceneRenderer*   m_SceneRenderer  = nullptr;
 
         // Managers
         CInputManager*                      m_InputManager             = nullptr;

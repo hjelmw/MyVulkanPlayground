@@ -1,13 +1,7 @@
 #include "VulkanGraphicsEngine.hpp"
 #include "VulkanGraphicsEngineUtils.hpp"
 
-#include <Draw/DrawNodes/GeometryNode.hpp>
-#include <Draw/DrawNodes/LightingNode.hpp>
-#include <Draw/DrawNodes/TerrainNode.hpp>
-#include <Draw/DrawNodes/SkyNode.hpp>
-#include <Draw/DrawNodes/ShadowNode.hpp>
-#include <Draw/DrawNodes/PostProcessNode.hpp>
-#include <Draw/DrawNodes/DebugNode.hpp>
+#include <Draw/SceneRenderer.hpp>
 
 #include <Managers/InputManager.hpp>
 #include <Managers/ModelManager.hpp>
@@ -82,6 +76,7 @@ namespace NVulkanEngine
 		CreateCommandPool();
 		CreateCommandBuffers();
 		CreateSyncObjects();
+		CreateSamplers(); // Must exist before CreateGraphicsContext copies them into the contexts
 	}
 
 	void CVulkanGraphicsEngine::CreateScene()
@@ -197,6 +192,7 @@ namespace NVulkanEngine
 		m_LightManager = new CLightManager();
 		m_DebugManager = new CDebugManager();
 		m_ResourceManager = new CResourceManager(m_VulkanInstance);
+		m_SceneRenderer = new CSceneRenderer();
 
 		// For mouse and keyboard callbacks
 		glfwSetWindowUserPointer(m_Window, this);
@@ -227,15 +223,13 @@ namespace NVulkanEngine
 		delete m_ModelManager;
 		delete m_DebugManager;
 		delete m_ResourceManager;
+		delete m_SceneRenderer;
 	};
 
 
 	void CVulkanGraphicsEngine::CleanupDrawNodes()
 	{
-		for (uint32_t i = 0; i < m_DrawNodes.size(); i++)
-		{
-			m_DrawNodes[i]->Cleanup(m_RuntimeContext);
-		}
+		m_SceneRenderer->Cleanup(m_RuntimeContext);
 	}
 
 	void CVulkanGraphicsEngine::CleanupSyncObjects()
@@ -685,8 +679,6 @@ namespace NVulkanEngine
 	{
 		using namespace NRenderResources;
 
-		CreateSamplers();
-
 		const uint32_t screenWidth  = m_Context->m_RenderResolution.width;
 		const uint32_t screenHeight = m_Context->m_RenderResolution.height;
 
@@ -702,68 +694,14 @@ namespace NVulkanEngine
 		m_ResourceManager->Add<SSceneColor>        (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
 	}
 
-	void CVulkanGraphicsEngine::ConfigureDrawOrder()
-	{
-		using namespace NRenderResources;
-
-		CGeometryNode* geometryNode = new CGeometryNode();
-		geometryNode->Write<SGBufferPositions>();
-		geometryNode->Write<SGBufferNormals>();
-		geometryNode->Write<SGBufferAlbedo>();
-		geometryNode->Write<SGBufferDepth>();
-
-		CTerrainNode* terrainNode = new CTerrainNode();
-		terrainNode->Write<SGBufferPositions>();
-		terrainNode->Write<SGBufferNormals>();
-		terrainNode->Write<SGBufferAlbedo>();
-		terrainNode->Write<SGBufferDepth>();
-
-		CShadowNode* shadowNode = new CShadowNode();
-		shadowNode->Write<SSunShadowMap>();
-
-		CSkyNode* skyNode = new CSkyNode();
-		skyNode->Read<SGBufferDepth>();
-		skyNode->Write<SAtmosphericsSkyBox>();
-
-		CLightingNode* lightingNode = new CLightingNode();
-		lightingNode->Read<SGBufferPositions>();
-		lightingNode->Read<SGBufferNormals>();
-		lightingNode->Read<SGBufferAlbedo>();
-		lightingNode->Read<SGBufferDepth>();
-		lightingNode->Read<SSunShadowMap>();
-		lightingNode->Read<SAtmosphericsSkyBox>();
-		lightingNode->Write<SSceneColor>();
-
-		CPostProcessNode* postProcessNode = new CPostProcessNode();
-		postProcessNode->ReadWriteCompute<SSceneColor>();
-
-		CDebugNode* debugNode = new CDebugNode();
-		debugNode->ReadWrite<SSceneColor>();
-
-		//m_DrawGraph.addNode(geometryNode);
-		//m_DrawGraph.addNode(terrainNode);
-		//m_DrawGraph.addNode(shadowNode);
-		//m_DrawGraph.addNode(skyNode);
-		//m_DrawGraph.addNode(lightingNode);
-		//m_DrawGraph.addNode(postProcessNode);
-		//m_DrawGraph.addNode(debugNode);
-	}
-
 	void CVulkanGraphicsEngine::InitDrawNodes()
 	{
-		ConfigureDrawOrder();
-
 		SGraphicsManagers managers{};
 		managers.m_InputManager = m_InputManager;
 		managers.m_Modelmanager = m_ModelManager;
 		managers.m_ResourceManager = m_ResourceManager;
 
-		for (uint32_t i = 0; i < m_DrawNodes.size(); i++)
-		{
-			CDrawNode* drawNode = m_DrawNodes[i];
-			if (drawNode)
-				drawNode->Init(m_RuntimeContext, &managers);
-		}
+		m_SceneRenderer->Init(m_RuntimeContext, &managers);
 	}
 
 	void CVulkanGraphicsEngine::InitImGui()
@@ -874,7 +812,7 @@ namespace NVulkanEngine
 		m_ModelManager->SetSceneBounds(sceneBounds);
 	}
 
-	void CVulkanGraphicsEngine::RecordDrawNodes(VkCommandBuffer commandBuffer)
+	void CVulkanGraphicsEngine::RecordDrawCommands(VkCommandBuffer commandBuffer)
 	{
 		SGraphicsManagers managers{};
 		managers.m_InputManager      = m_InputManager;
@@ -882,20 +820,7 @@ namespace NVulkanEngine
 		managers.m_ResourceManager   = m_ResourceManager;
 		managers.m_DebugManager      = m_DebugManager;
 
-		for (uint32_t i = 0; i < (uint32_t)EDrawNodes::Debug; i++)
-		{
-			CDrawNode* drawNode = m_DrawNodes[i];
-			if (drawNode)
-			{
-				drawNode->UpdateBeforeDraw(m_VulkanDevice, &managers);
-				drawNode->Draw(m_RuntimeContext, &managers, commandBuffer);
-			}
-		}
-
-		// Debug rendering happens after main rendering
-		m_DebugManager->Update(m_RuntimeContext);
-		m_DrawNodes[(uint32_t)EDrawNodes::Debug]->UpdateBeforeDraw(m_VulkanDevice, &managers);
-		m_DrawNodes[(uint32_t)EDrawNodes::Debug]->Draw(m_RuntimeContext, &managers, commandBuffer);
+		m_SceneRenderer->Record(m_RuntimeContext, &managers, commandBuffer);
 	}
 
 	void CVulkanGraphicsEngine::DoImGuiViewport()
@@ -1169,7 +1094,7 @@ namespace NVulkanEngine
 		const float mainRenderMarkerColor[4] = { 0.5f, 0.75f, 0.35f, 1.0f };
 		BeginMarker(m_VulkanInstance, m_CommandBuffers[m_FrameIndex], "Main Rendering", mainRenderMarkerColor);
 
-		RecordDrawNodes(m_CommandBuffers[m_FrameIndex]);
+		RecordDrawCommands(m_CommandBuffers[m_FrameIndex]);
 
 		EndMarker(m_VulkanInstance, m_CommandBuffers[m_FrameIndex]);
 		// ---- Main Rendering End ----

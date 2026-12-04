@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <queue>
+#include <typeinfo>
 #include <unordered_set>
 
 namespace NVulkanEngine
@@ -53,6 +54,17 @@ namespace NVulkanEngine
 			return false;
 		}
 
+		// True if node asked to run after the type of dependency (see CDrawNode::RunsAfter)
+		bool RunsAfterNode(const CDrawNode* node, const CDrawNode* dependency)
+		{
+			const std::type_index dependencyType(typeid(*dependency)); // Dynamic type, CDrawNode is polymorphic
+
+			for (const std::type_index& type : node->GetRunsAfter())
+				if (type == dependencyType)
+					return true;
+			return false;
+		}
+
 		// Reads are always shader reads, that keeps us inside the transitions CResourceManager knows how to do
 		VkImageLayout GetNeededLayout(EResourceAccess access, bool isDepth)
 		{
@@ -72,29 +84,32 @@ namespace NVulkanEngine
 		}
 	}
 
-	void CDrawGraph::Add(CDrawNode* node)
+	void CDrawGraph::Add(std::unique_ptr<CDrawNode> node)
 	{
 		assert(node && "Cannot add a null node to the draw graph");
-		m_PendingNodes.push_back(node);
+		m_Nodes.push_back(std::move(node));
 		m_IsCompiled = false;
 	}
 
 	void CDrawGraph::Compile(const CResourceManager* resourceManager)
 	{
-		const size_t nodeCount = m_PendingNodes.size();
-		m_ExecutionOrder.clear();
+		const size_t nodeCount = m_Nodes.size();
+		m_CompiledNodes.clear();
 
-		// Edge from -> to means from has to run before to
 		std::vector<std::vector<size_t>> outEdges(nodeCount);
 		std::vector<uint32_t>            inDegree(nodeCount, 0);
 
-		// Each pair is visited once so a pair gets at most one edge, no matter how many resources they share
+		// 1. Each pair is visited once so a pair gets at most one edge, no matter how many resources they share
 		for (size_t i = 0; i < nodeCount; ++i)
 		{
 			for (size_t j = i + 1; j < nodeCount; ++j)
 			{
-				const bool iProducesForJ = WritesForReader(m_PendingNodes[i], m_PendingNodes[j]);
-				const bool jProducesForI = WritesForReader(m_PendingNodes[j], m_PendingNodes[i]);
+				// Some nodes have to run after another even if there is no resource dependency
+				const bool jRunsAfterI = RunsAfterNode(m_Nodes[j].get(), m_Nodes[i].get());
+				const bool iRunsAfterJ = RunsAfterNode(m_Nodes[i].get(), m_Nodes[j].get());
+
+				const bool iProducesForJ = WritesForReader(m_Nodes[i].get(), m_Nodes[j].get()) || jRunsAfterI; // Resource or explicit dependency puts i first
+				const bool jProducesForI = WritesForReader(m_Nodes[j].get(), m_Nodes[i].get()) || iRunsAfterJ; // Resource or explicit dependency puts j first
 
 				size_t from = 0;
 				size_t to   = 0;
@@ -102,7 +117,7 @@ namespace NVulkanEngine
 				if (iProducesForJ && !jProducesForI)      { from = i; to = j; }
 				else if (jProducesForI && !iProducesForJ) { from = j; to = i; }
 				else if (iProducesForJ && jProducesForI)  { from = i; to = j; } // Both read what the other writes, insertion order decides
-				else if (SharesWrite(m_PendingNodes[i], m_PendingNodes[j])) { from = i; to = j; } // Write after write, insertion order decides
+				else if (SharesWrite(m_Nodes[i].get(), m_Nodes[j].get())) { from = i; to = j; } // Write after write, insertion order decides
 				else continue;
 
 				outEdges[from].push_back(to);
@@ -110,7 +125,7 @@ namespace NVulkanEngine
 			}
 		}
 
-		// Kahn's algorithm. A node is ready once everything it depends on has been output
+		// 2. Kahn's algorithm. A node is ready once everything it depends on has been output
 		std::queue<size_t> nodesWithNoDependencies;
 		for (size_t i = 0; i < nodeCount; ++i)
 			if (inDegree[i] == 0)
@@ -132,34 +147,33 @@ namespace NVulkanEngine
 
 		assert(sortedIndices.size() == nodeCount && "Cycle in draw graph, check the resource reads and writes of the nodes");
 
-		// Record what every node needs from its resources. Whether a barrier is actually required is decided at draw time
-		// since CResourceManager keeps track of the current layout and skips transitions to the layout a resource is already in
+		// 3. Record what every node needs from its resources. Whether a barrier is actually required is decided at draw time
 		std::unordered_set<uint32_t> alreadyWritten;
 
 		for (size_t index : sortedIndices)
 		{
 			SCompiledNode compiledNode{};
-			compiledNode.m_Node = m_PendingNodes[index];
+			compiledNode.m_Node = m_Nodes[index].get();
 
-			for (const SRenderResourceUse& use : compiledNode.m_Node->GetResourceUses())
+			for (const SRenderResourceUse& resourceUse : compiledNode.m_Node->GetResourceUses())
 			{
-				const SRenderResource& resource = resourceManager->GetRenderResource(use.m_ResourceId);
+				const SRenderResource& resource = resourceManager->GetRenderResource(resourceUse.m_ResourceId);
 
 				SResourceTransition transition{};
-				transition.m_ResourceId = use.m_ResourceId;
-				transition.m_NewLayout  = GetNeededLayout(use.m_Access, (resource.m_ImageUsage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0);
+				transition.m_ResourceId = resourceUse.m_ResourceId;
+				transition.m_NewLayout  = GetNeededLayout(resourceUse.m_Access, (resource.m_ImageUsage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0);
 
 				// First write clears, later writes keep what earlier nodes drew
-				const bool isFirstWrite = WritesResource(use.m_Access) && !alreadyWritten.contains(use.m_ResourceId);
+				const bool isFirstWrite = WritesResource(resourceUse.m_Access) && !alreadyWritten.contains(resourceUse.m_ResourceId);
 				transition.m_LoadOp     = isFirstWrite ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
 
 				compiledNode.m_Transitions.push_back(transition);
 
-				if (WritesResource(use.m_Access))
-					alreadyWritten.insert(use.m_ResourceId);
+				if (WritesResource(resourceUse.m_Access))
+					alreadyWritten.insert(resourceUse.m_ResourceId);
 			}
 
-			m_ExecutionOrder.push_back(compiledNode);
+			m_CompiledNodes.push_back(compiledNode);
 		}
 
 		m_IsCompiled = true;
@@ -169,7 +183,7 @@ namespace NVulkanEngine
 	{
 		assert(m_IsCompiled && "Compile the draw graph before using it");
 
-		for (SCompiledNode& compiledNode : m_ExecutionOrder)
+		for (SCompiledNode& compiledNode : m_CompiledNodes)
 			compiledNode.m_Node->Init(context, managers);
 	}
 
@@ -177,7 +191,7 @@ namespace NVulkanEngine
 	{
 		assert(m_IsCompiled && "Compile the draw graph before using it");
 
-		for (SCompiledNode& compiledNode : m_ExecutionOrder)
+		for (SCompiledNode& compiledNode : m_CompiledNodes)
 			compiledNode.m_Node->UpdateBeforeDraw(logicalDevice, managers);
 	}
 
@@ -185,10 +199,8 @@ namespace NVulkanEngine
 	{
 		assert(m_IsCompiled && "Compile the draw graph before using it");
 
-		for (SCompiledNode& compiledNode : m_ExecutionOrder)
+		for (SCompiledNode& compiledNode : m_CompiledNodes)
 		{
-			// Barriers can't be recorded inside a rendering pass, and the nodes begin and end their own passes in Draw,
-			// so every transition has to be recorded before the node draws
 			for (const SResourceTransition& transition : compiledNode.m_Transitions)
 				managers->m_ResourceManager->TransitionResource(commandBuffer, transition.m_ResourceId, transition.m_LoadOp, transition.m_NewLayout);
 
@@ -198,12 +210,12 @@ namespace NVulkanEngine
 
 	void CDrawGraph::Cleanup(SRuntimeContext* context)
 	{
-		// The graph doesn't own the nodes, whoever created them deletes them
-		for (SCompiledNode& compiledNode : m_ExecutionOrder)
+		for (SCompiledNode& compiledNode : m_CompiledNodes)
 			compiledNode.m_Node->Cleanup(context);
 
-		m_ExecutionOrder.clear();
-		m_PendingNodes.clear();
+		// Clear the non-owning pointers first, then destroy the nodes the graph owns
+		m_CompiledNodes.clear();
+		m_Nodes.clear();
 		m_IsCompiled = false;
 	}
 };
