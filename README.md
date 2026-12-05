@@ -1,3 +1,4 @@
+ [![Build](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml/badge.svg)](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml)
 # MyVulkanPlayground
 This repository contains the code and assets for my hobby graphics engine where I experiment with implementing modern rendering techniques and systems. It's written in C++, uses Vulkan for the graphics API and GLSL for shaders. The code is developed based on my own collecetd understanding through personal experience and not simply sourced from a single course 
 
@@ -15,7 +16,17 @@ There are helpers for handling keyboard/mouse inputs, a render graph for handlin
 4. Open in Visual Studio 2022 (Other versions probably work too)
 
 
-**Note:** Make sure your GPU driver supports the vulkan extensions below
+**Note:** Make sure your GPU driver supports the vulkan extensions below under Dependencies
+
+## Dependencies
+* Vulkan SDK 1.4 (Extensions: `VK_KHR_dynamic_rendering`, `VK_EXT_descriptor_indexing`, `VK_EXT_robustness2`)
+* Python3
+* Premake5
+* GLFW
+* GLM
+* ImGUI
+* TinyOBJLoader
+* stbi_image
 
 # Directory
 ```
@@ -39,15 +50,4 @@ There are helpers for handling keyboard/mouse inputs, a render graph for handlin
 │       └── Scene/
 └── vendor/                                // Third party libraries downloaded by setup script
 ```
-
-## Dependencies
-* Vulkan SDK 1.4 (Extensions: `VK_KHR_dynamic_rendering`, `VK_EXT_descriptor_indexing`, `VK_EXT_robustness2`)
-* Python3
-* Premake5
-* GLFW
-* GLM
-* ImGUI
-* TinyOBJLoader
-* stbi_image
-
 
