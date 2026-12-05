@@ -55,6 +55,7 @@ jobs:
 
       - name: Run engine with validation (Debug, 120 frames @ 720p)
         if: matrix.configuration == 'Debug'
+        timeout-minutes: 10 # Never let a hung process sit on the runner until the 6h job limit
         shell: pwsh
         run: |
           $icd = Get-ChildItem -Path C:\lavapipe -Recurse -Filter "lvp_icd*.json" -ErrorAction SilentlyContinue | Select-Object -First 1
