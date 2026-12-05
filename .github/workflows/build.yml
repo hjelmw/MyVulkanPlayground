@@ -11,11 +11,10 @@ concurrency:
 
 env:
   VULKAN_SDK_VERSION: "1.4.304.0" # Keep in sync with scripts/SetupDependencies.py
-  MESA_VERSION: "26.3.1" # pal1000/mesa-dist-win release providing lavapipe
 
 jobs:
   build:
-    runs-on: windows-2022 # VS 2022 / v143 toolset, matches the generated vcxproj
+    runs-on: windows-2022 # VS 2022 / v143 toolset, matches the generated vcxproj. Includes Python (I think)
     strategy:
       fail-fast: false
       matrix:
@@ -23,72 +22,70 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Cache Vulkan SDK
-        id: cache-vulkan
-        uses: actions/cache@v4
-        with:
-          path: C:\VulkanSDK
-          key: vulkan-sdk-${{ env.VULKAN_SDK_VERSION }}
-
+      # Installs SDK (glslc, headers, validation layers) + loader runtime (vulkan-1.dll) + lavapipe, with caching, and sets VULKAN_SDK.
       - name: Install Vulkan SDK
-        if: steps.cache-vulkan.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $url = "https://sdk.lunarg.com/sdk/download/$env:VULKAN_SDK_VERSION/windows/VulkanSDK-$env:VULKAN_SDK_VERSION-Installer.exe"
-          Invoke-WebRequest -Uri $url -OutFile vulkan-installer.exe
-          Start-Process -FilePath .\vulkan-installer.exe -Wait -ArgumentList "--accept-licenses --default-answer --confirm-command install"
-
-      - name: Set VULKAN_SDK
-        shell: pwsh
-        run: |
-          "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_SDK_VERSION" >> $env:GITHUB_ENV
+        uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
+        with:
+          vulkan_version: ${{ env.VULKAN_SDK_VERSION }}
+          install_runtime: true
+          install_lavapipe: ${{ matrix.configuration == 'Debug' }}
+          cache: true
 
       # vendor/ is gitignored; the script downloads deps and runs premake to generate the .sln
-      - name: Cache vendor dependencies
+      - name: Cache vendor
         uses: actions/cache@v4
         with:
           path: vendor
           key: vendor-${{ hashFiles('scripts/SetupDependencies.py') }}
 
       - name: Generate Visual Studio solution
-        run: python scripts/CreateVisualStudioSolution.py
-
-      - uses: microsoft/setup-msbuild@v2
-
-      - name: Build (engine + shaders)
-        run: msbuild MyVulkanPlayground.sln /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
-
-      # ---- Run with validation layers on a software Vulkan driver (no GPU on hosted runners) ----
-      # Validation errors throw in debugCallback (VulkanGraphicsEngine.cpp), which makes Main return 1.
-      - name: Cache Mesa (lavapipe software Vulkan driver)
-        if: matrix.configuration == 'Debug'
-        id: cache-mesa
-        uses: actions/cache@v4
-        with:
-          path: mesa
-          key: mesa-${{ env.MESA_VERSION }}
-
-      - name: Install lavapipe
-        if: matrix.configuration == 'Debug' && steps.cache-mesa.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          $url = "https://github.com/pal1000/mesa-dist-win/releases/download/$env:MESA_VERSION/mesa3d-$env:MESA_VERSION-release-msvc.7z"
-          Invoke-WebRequest -Uri $url -OutFile mesa.7z
-          7z x mesa.7z -omesa -y | Out-Null
+          python scripts/CreateVisualStudioSolution.py
+          if ($LASTEXITCODE -ne 0) { throw "Solution generation failed" }
 
-      - name: Run engine with validation (Debug, 120 frames at 720p)
+          # Locate MSBuild with vswhere (preinstalled on the runner) so the build steps can call it
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          if (-not $msbuild) { throw "MSBuild not found" }
+          "MSBUILD=$msbuild" >> $env:GITHUB_ENV
+
+      - name: Build (GLSL shaders)
+        run: '& "$env:MSBUILD" MyVulkanPlayground.sln /m /t:Shaders /p:Configuration=${{ matrix.configuration }} /p:Platform=x64'
+
+      - name: Build (C++)
+        run: '& "$env:MSBUILD" MyVulkanPlayground.sln /m /t:VulkanEngine /p:Configuration=${{ matrix.configuration }} /p:Platform=x64'
+
+      - name: Run engine with validation (Debug, 120 frames @ 720p)
         if: matrix.configuration == 'Debug'
+        timeout-minutes: 10 # Never let a hung process sit on the runner until the default job limit
         shell: pwsh
         run: |
-          $icd = Get-ChildItem -Path mesa -Recurse -Filter "lvp_icd*.json" | Select-Object -First 1
-          if (-not $icd) { Get-ChildItem mesa -Recurse | Select-Object -First 50 FullName; throw "lavapipe ICD json not found" }
+          $icd = Get-ChildItem -Path C:\lavapipe -Recurse -Filter "lvp_icd*.json" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $icd) { Get-ChildItem C:\lavapipe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 50 FullName; throw "lavapipe ICD json not found" }
+
+          # The loader (vulkan-1.dll) is installed into <SDK>\runtime\x64, not System32, so it must be on PATH
+          $loader = Get-ChildItem -Path C:\VulkanSDK -Recurse -Filter "vulkan-1.dll" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1
+          if (-not $loader) { throw "vulkan-1.dll (Vulkan loader) not found under C:\VulkanSDK. If the SDK cache was restored from a run without install_runtime, delete the cache in the repo Actions > Caches page." }
+
           $env:VK_ICD_FILENAMES = $icd.FullName
           $env:VK_LAYER_PATH = "$env:VULKAN_SDK\Bin"
-          $env:PATH = "$($icd.DirectoryName);$env:PATH"
-          & "$env:VULKAN_SDK\Bin\vulkaninfo.exe" --summary
+          $env:PATH = "$($loader.DirectoryName);$($icd.DirectoryName);$env:PATH"
+
+          # The validation layer has to be visible to the loader or the engine refuses to start. Register it explicitly in the registry
+          # in addition to VK_LAYER_PATH, in case the loader ignores the environment variable for an elevated process.
+          $layerJson = Join-Path $env:VULKAN_SDK "Bin\VkLayer_khronos_validation.json"
+          if (Test-Path $layerJson) {
+            Write-Host "Validation layer manifest: $layerJson"
+            reg add "HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers" /v $layerJson /t REG_DWORD /d 0 /f | Out-Null
+          } else {
+            Write-Host "WARNING: $layerJson not found. Validation layer files anywhere in the SDK:"
+            Get-ChildItem C:\VulkanSDK -Recurse -Filter "VkLayer_khronos_validation*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+          }
+
+          # Diagnostics only: print which devices/layers the loader sees. The tool name varies by SDK version.
+          $vkinfo = Get-ChildItem "$env:VULKAN_SDK\Bin" -Filter "vulkaninfo*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($vkinfo) { & $vkinfo.FullName --summary } else { Write-Host "vulkaninfo not found in SDK, skipping device summary" }
+
           .\VulkanEngine_Debug.exe --frames 120 --resolution 1280x720 --vulkan-validation true
           if ($LASTEXITCODE -ne 0) { throw "Engine exited with code $LASTEXITCODE (validation error or crash)" }

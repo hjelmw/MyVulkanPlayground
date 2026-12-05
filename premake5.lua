@@ -73,6 +73,7 @@ project "VulkanEngine"
     filter "configurations:Debug"
         symbols "On"
         debugargs { "--vulkan-validation true" } -- Vulkan validation layers default to on in Debug builds
+        linkoptions { "/NODEFAULTLIB:MSVCRT" } -- Disable warning because we always linked the Release build of glfw3.lib
     filter "configurations:Release"
         optimize "On"
     filter {}
