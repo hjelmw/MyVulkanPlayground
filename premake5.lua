@@ -26,6 +26,9 @@ project "VulkanEngine"
     
     dependson { "Shaders" } -- Technically this is not needed but it makes it so pressing F5 in VS also builds the shaders
 
+    -- Command line used when launching from Visual Studio (F5). Engine falls back to the same default if run without args
+    debugargs { "--resolution 1920x1080" }
+
     files { "./source/**.cpp", "./source/**.hpp" }
 
     files 
@@ -69,6 +72,7 @@ project "VulkanEngine"
     -- Debug gets symbols, Release gets optimizations
     filter "configurations:Debug"
         symbols "On"
+        debugargs { "--vulkan-validation true" } -- Vulkan validation layers default to on in Debug builds
     filter "configurations:Release"
         optimize "On"
     filter {}

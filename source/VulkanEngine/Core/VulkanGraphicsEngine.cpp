@@ -1,5 +1,6 @@
 #include "VulkanGraphicsEngine.hpp"
 #include "VulkanGraphicsEngineUtils.hpp"
+#include "VulkanGraphicsEngineConfig.hpp"
 
 #include <Draw/SceneRenderer.hpp>
 
@@ -11,7 +12,10 @@
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <string>
 #include <vector>
 #include <set>
 #include <array>
@@ -112,9 +116,7 @@ namespace NVulkanEngine
 		m_ResourceManager->Cleanup(m_RuntimeContext);
 		CleanupDrawNodes();
 
-		g_DisplayWidth  = m_NewRenderResolution.width;
-		g_DisplayHeight = m_NewRenderResolution.height;
-		m_Context->m_RenderResolution = VkExtent2D(g_DisplayWidth, g_DisplayHeight);
+		m_Context->m_RenderResolution = m_NewRenderResolution;
 		m_RuntimeContext->m_RenderResolution = m_Context->m_RenderResolution;
 
 		// Order of init important here
@@ -144,10 +146,12 @@ namespace NVulkanEngine
 	{
 		glfwInit();
 
+		const SEngineConfig& config = GetEngineConfig();
+
 		glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 		glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-		m_Window = glfwCreateWindow(g_DisplayWidth, g_DisplayHeight, "Vulkan", nullptr, nullptr);
+		m_Window = glfwCreateWindow(config.m_WindowWidth, config.m_WindowHeight, "Vulkan", nullptr, nullptr);
 
 		if (m_Window == NULL)
 		{
@@ -263,7 +267,7 @@ namespace NVulkanEngine
 
 		vkDestroyDevice(m_VulkanDevice, nullptr);
 
-		if (g_EnableValidationLayers)
+		if (GetEngineConfig().m_EnableValidation)
 		{
 			DestroyDebugUtilsMessengerEXT(m_DebugMessenger, nullptr);
 		}
@@ -353,7 +357,7 @@ namespace NVulkanEngine
 
 	void CVulkanGraphicsEngine::SetupDebugUtils()
 	{
-		if (!g_EnableValidationLayers)
+		if (!GetEngineConfig().m_EnableValidation)
 			return;
 
 		VkDebugUtilsMessengerCreateInfoEXT createInfo{};
@@ -380,13 +384,13 @@ namespace NVulkanEngine
 		createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 		createInfo.pApplicationInfo = &appInfo;
 
-		if (g_EnableValidationLayers && !CheckValidationLayerSupport())
+		if (GetEngineConfig().m_EnableValidation && !CheckValidationLayerSupport())
 		{
 			throw std::runtime_error("Validation layers requested, but not available!");
 		}
 
 		VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{};
-		if (g_EnableValidationLayers)
+		if (GetEngineConfig().m_EnableValidation)
 		{
 			createInfo.enabledLayerCount = static_cast<uint32_t>(g_ValidationLayers.size());
 			createInfo.ppEnabledLayerNames = g_ValidationLayers.data();
@@ -466,6 +470,14 @@ namespace NVulkanEngine
 		vkEnumeratePhysicalDevices(m_VulkanInstance, &deviceCount, devices.data());
 
 		VkPhysicalDevice physicalDeviceToBeSelected = VK_NULL_HANDLE;
+		const SEngineConfig& config = GetEngineConfig();
+
+		auto ContainsCaseInsensitive = [](const std::string& haystack, const std::string& needle)
+		{
+			auto it = std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
+				[](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
+			return it != haystack.end();
+		};
 
 #if defined(_DEBUG)
 		std::cout << "Required device extensions:\n";
@@ -499,6 +511,12 @@ namespace NVulkanEngine
 			std::cout << "\t" << i << " [" << deviceProperties.vendorID << " - " << deviceProperties.deviceName << "]" << std::endl;
 #endif
 
+			// Honor --gpu-name
+			if (!config.m_GpuName.empty() && !ContainsCaseInsensitive(deviceProperties.deviceName, config.m_GpuName))
+			{
+				continue;
+			}
+
 			// Pick first device that has support for graphics queue
 			if (IsDeviceSuitable(device, m_VulkanSurface, g_DeviceExtensions))
 			{
@@ -513,7 +531,19 @@ namespace NVulkanEngine
 
 		if (m_PhysicalDevice == VK_NULL_HANDLE)
 		{
-			throw std::runtime_error("failed to select a physical device!");
+			std::string message = "failed to select a physical device!";
+			if (!config.m_GpuName.empty())
+			{
+				message += " No suitable device matched --gpu-name. Available devices:";
+				for (size_t i = 0; i < devices.size(); i++)
+				{
+					VkPhysicalDeviceProperties deviceProperties;
+					vkGetPhysicalDeviceProperties(devices[i], &deviceProperties);
+					message += "
+	" + std::to_string(i) + " [" + deviceProperties.deviceName + "]";
+				}
+			}
+			throw std::runtime_error(message);
 		}
 
 	}
@@ -579,7 +609,7 @@ namespace NVulkanEngine
 		createInfo.enabledExtensionCount = (uint32_t)g_DeviceExtensions.size();
 		createInfo.ppEnabledExtensionNames = g_DeviceExtensions.data();
 
-		if (g_EnableValidationLayers) {
+		if (GetEngineConfig().m_EnableValidation) {
 			createInfo.enabledLayerCount = static_cast<uint32_t>(g_ValidationLayers.size());
 			createInfo.ppEnabledLayerNames = g_ValidationLayers.data();
 		}
@@ -793,7 +823,7 @@ namespace NVulkanEngine
 		m_Context->m_PresentQueue        = m_PresentQueue;
 		m_Context->m_LinearClampSampler  = m_LinearClamp;
 		m_Context->m_LinearRepeatSampler = m_LinearRepeat;
-		m_Context->m_RenderResolution    = VkExtent2D(g_DisplayWidth, g_DisplayHeight);
+		m_Context->m_RenderResolution    = VkExtent2D(GetEngineConfig().m_WindowWidth, GetEngineConfig().m_WindowHeight);
 
 		m_RuntimeContext = new SRuntimeContext();
 		m_RuntimeContext->m_VulkanInstance      = m_VulkanInstance;
@@ -1159,6 +1189,12 @@ namespace NVulkanEngine
 		m_Context->m_FrameIndex = m_FrameIndex;
 		m_RuntimeContext->m_FrameIndex = m_FrameIndex;
 
+		// Set from commandline
+		const int maxFrames = GetEngineConfig().m_MaxFrames;
+		if (maxFrames >= 0 && ++m_FramesRendered >= static_cast<uint64_t>(maxFrames))
+		{
+			m_IsRunning = false;
+		}
 	}
 };
 

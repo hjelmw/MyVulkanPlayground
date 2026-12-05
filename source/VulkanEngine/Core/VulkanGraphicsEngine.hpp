@@ -107,6 +107,7 @@ namespace NVulkanEngine
         void     DoImGuiViewport();
 
         bool m_IsRunning = false;
+        uint64_t m_FramesRendered = 0;
         bool m_NeedsResize = false;
 
         // Draw nodes specifies render order

@@ -2,6 +2,8 @@
 
 #include <vulkan/vulkan.h>
 
+#include "VulkanGraphicsEngineConfig.hpp"
+
 // standard library
 #include <cstdlib>
 #include <vector>
@@ -25,12 +27,6 @@ namespace NVulkanEngine
 	static const std::vector<const char*> g_ValidationLayers = { "VK_LAYER_KHRONOS_validation" };
 	static const std::vector<const char*> g_DeviceExtensions = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME };
 	
-#if defined(_DEBUG)
-	static const bool g_EnableValidationLayers = true;
-#else
-	static const bool g_EnableValidationLayers = true;
-#endif
-
 	struct SRenderResource
 	{
 		char                      m_DebugName[64]        = "No Debug Name";
@@ -61,7 +57,7 @@ namespace NVulkanEngine
 		const char** requiredGLFWExtensions = glfwGetRequiredInstanceExtensions(&requiredGLFWExtensionCount);
 
 		std::vector<const char*> requiredExtensions(requiredGLFWExtensions, requiredGLFWExtensions + requiredGLFWExtensionCount);
-		if (g_EnableValidationLayers)
+		if (GetEngineConfig().m_EnableValidation)
 		{
 			requiredExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 		}
