@@ -1,0 +1,44 @@
+name: AI Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Secrets are not available to PRs from forks, so skip those
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for a C++20 / Vulkan 1.3 (dynamic rendering, bindless) hobby
+            graphics engine with GLSL shaders. Focus on:
+            - Correctness bugs: Vulkan synchronization/barriers, image layout transitions, resource
+              lifetime and destruction order, descriptor/bindless table indexing.
+            - CPU/GPU struct mismatches between C++ and shaders (shaders/ShaderConstants.hpp, std140/std430 padding).
+            - Memory safety and undefined behaviour in C++.
+            - Clear performance problems in per-frame code paths.
+            Skip style nitpicks. Leave inline comments for specific issues and finish with one short
+            summary comment. If everything looks fine, say so briefly.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
