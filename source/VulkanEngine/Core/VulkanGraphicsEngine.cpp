@@ -539,8 +539,7 @@ namespace NVulkanEngine
 				{
 					VkPhysicalDeviceProperties deviceProperties;
 					vkGetPhysicalDeviceProperties(devices[i], &deviceProperties);
-					message += "
-	" + std::to_string(i) + " [" + deviceProperties.deviceName + "]";
+					message += "\n\t" + std::to_string(i) + " [" + deviceProperties.deviceName + "]";
 				}
 			}
 			throw std::runtime_error(message);
