@@ -1,9 +1,23 @@
 name: Build
 
+# Only run when something that affects the build changes, so README/screenshot edits don't trigger builds.
+# premake5.lua and this file are included on purpose: they change how the build works.
 on:
   push:
     branches: [main]
+    paths:
+      - "source/**"
+      - "shaders/**"
+      - "scripts/**"
+      - "premake5.lua"
+      - ".github/workflows/build.yml"
   pull_request:
+    paths:
+      - "source/**"
+      - "shaders/**"
+      - "scripts/**"
+      - "premake5.lua"
+      - ".github/workflows/build.yml"
 
 concurrency:
   group: build-${{ github.ref }}

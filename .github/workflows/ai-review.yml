@@ -1,8 +1,15 @@
 name: AI Code Review
 
+# Same paths as the build workflow, so README/screenshot-only PRs don't spend usage on a review
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "source/**"
+      - "shaders/**"
+      - "scripts/**"
+      - "premake5.lua"
+      - ".github/workflows/build.yml"
 
 concurrency:
   group: ai-review-${{ github.event.pull_request.number }}
