@@ -1,3 +1,4 @@
+
 ![Static Badge](https://img.shields.io/badge/Platforms-Windows-blue?style=plastic)
 [![Build](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml/badge.svg)](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml)
 # MyVulkanPlayground
@@ -6,8 +7,9 @@ This repository contains the code and assets for my hobby graphics engine where 
 # Features
 In this project I have implemented several systems meant for simplifying interaction with the [Graphics Pipeline](https://en.wikipedia.org/wiki/Graphics_pipeline) and exposed them through an interface I call "Draw Nodes".
 
-There are helpers for handling keyboard/mouse inputs, a render graph for handling automatic resource barriers, bindless resources, pipeline management. The base class is overridable and has two functions: Init and Draw. Init is called once on startup while Draw runs once per frame. The entire viewport is additionally rendered through ImGui and you can inspect all textures in real time.
+There are helpers for handling keyboard/mouse inputs, a render graph for handling automatic resource barriers, bindless resource tables, pipeline management. The base class is overridable and has two functions: Init and Draw. Init is called once on startup while Draw runs once per frame. The entire viewport is additionally rendered through ImGui and you can inspect all textures in real time.
 
+Lastly I also have setup some github actions that build the project and installs the software renderer [lavapipe](https://vulkan.org/user/pages/09.events/vulkanised-2025/T5-Lucas-Fryzek-Igalia.pdf) so that I can do basic validation layer testing on each commit. 
 
 ![alt text](screenshots/dev/engine3.png)
 
