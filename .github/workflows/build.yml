@@ -89,6 +89,8 @@ jobs:
           $env:VK_ICD_FILENAMES = $icd.FullName
           $env:VK_LAYER_PATH = "$env:VULKAN_SDK\Bin"
           $env:PATH = "$($icd.DirectoryName);$env:PATH"
-          & "$env:VULKAN_SDK\Bin\vulkaninfo.exe" --summary
+          # Diagnostics only: print which devices/layers the loader sees. The tool name varies by SDK version.
+          $vkinfo = Get-ChildItem "$env:VULKAN_SDK\Bin" -Filter "vulkaninfo*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($vkinfo) { & $vkinfo.FullName --summary } else { Write-Host "vulkaninfo not found in SDK, skipping device summary" }
           .\VulkanEngine_Debug.exe --frames 120 --resolution 1280x720 --vulkan-validation true
           if ($LASTEXITCODE -ne 0) { throw "Engine exited with code $LASTEXITCODE (validation error or crash)" }
