@@ -14,10 +14,9 @@ Lastly I also have setup some github actions that build the project and installs
 ![alt text](screenshots/dev/engine3.png)
 
 # Setup
-1. Prerequisites: [VulkanSDK](https://vulkan.lunarg.com/) & [Python](https://www.python.org/downloads/)
+1. Prerequisites: [Visual Studio](https://visualstudio.microsoft.com/vs/community/), [VulkanSDK](https://vulkan.lunarg.com/) & [Python](https://www.python.org/downloads/)
 3. Run `CreateVisualStudioSolution.bat`. It should download all the other required dependencies and create a .sln file
-4. Open in Visual Studio 2022 (Other versions probably work too)
-
+4. Open `MyVulkanPlayground.sln`
 
 **Note:** Make sure your GPU driver supports the vulkan extensions below under Dependencies
 
