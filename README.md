@@ -1,4 +1,5 @@
- [![Build](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml/badge.svg)](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml)
+![Static Badge](https://img.shields.io/badge/Platforms-Windows-blue?style=plastic)
+[![Build](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml/badge.svg)](https://github.com/hjelmw/MyVulkanPlayground/actions/workflows/build.yml)
 # MyVulkanPlayground
 This repository contains the code and assets for my hobby graphics engine where I experiment with implementing modern rendering techniques and systems. It's written in C++, uses Vulkan for the graphics API and GLSL for shaders. The code is developed based on my own collecetd understanding through personal experience and not simply sourced from a single course 
 
