@@ -14,17 +14,13 @@ env:
 
 jobs:
   build:
-    runs-on: windows-2022 # VS 2022 / v143 toolset, matches the generated vcxproj
+    runs-on: windows-2022 # VS 2022 / v143 toolset, matches the generated vcxproj. Includes Python (I think)
     strategy:
       fail-fast: false
       matrix:
         configuration: [Debug, Release]
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
 
       # Installs SDK (glslc, headers, validation layers) + loader runtime (vulkan-1.dll) + lavapipe, with caching, and sets VULKAN_SDK.
       - name: Install Vulkan SDK
@@ -43,14 +39,22 @@ jobs:
           key: vendor-${{ hashFiles('scripts/SetupDependencies.py') }}
 
       - name: Generate Visual Studio solution
-        run: python scripts/CreateVisualStudioSolution.py
+        shell: pwsh
+        run: |
+          python scripts/CreateVisualStudioSolution.py
+          if ($LASTEXITCODE -ne 0) { throw "Solution generation failed" }
 
-      - uses: microsoft/setup-msbuild@v2
+          # Locate MSBuild with vswhere (preinstalled on the runner) so the build steps can call it
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          if (-not $msbuild) { throw "MSBuild not found" }
+          "MSBUILD=$msbuild" >> $env:GITHUB_ENV
 
       - name: Build (GLSL shaders)
-        run: msbuild MyVulkanPlayground.sln /m /t:Shaders /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
+        run: '& "$env:MSBUILD" MyVulkanPlayground.sln /m /t:Shaders /p:Configuration=${{ matrix.configuration }} /p:Platform=x64'
+
       - name: Build (C++)
-        run: msbuild MyVulkanPlayground.sln /m /t:VulkanEngine /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
+        run: '& "$env:MSBUILD" MyVulkanPlayground.sln /m /t:VulkanEngine /p:Configuration=${{ matrix.configuration }} /p:Platform=x64'
 
       - name: Run engine with validation (Debug, 120 frames @ 720p)
         if: matrix.configuration == 'Debug'
