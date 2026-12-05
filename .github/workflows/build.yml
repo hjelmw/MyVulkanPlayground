@@ -27,12 +27,11 @@ jobs:
           python-version: "3.12"
 
       # Installs SDK (glslc, headers, validation layers) + loader runtime (vulkan-1.dll) + lavapipe, with caching, and sets VULKAN_SDK.
-      # The runtime and lavapipe are only needed to run the engine, which only the Debug leg does.
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
         with:
           vulkan_version: ${{ env.VULKAN_SDK_VERSION }}
-          install_runtime: ${{ matrix.configuration == 'Debug' }}
+          install_runtime: true
           install_lavapipe: ${{ matrix.configuration == 'Debug' }}
           cache: true
 
@@ -55,7 +54,7 @@ jobs:
 
       - name: Run engine with validation (Debug, 120 frames @ 720p)
         if: matrix.configuration == 'Debug'
-        timeout-minutes: 10 # Never let a hung process sit on the runner until the 6h job limit
+        timeout-minutes: 10 # Never let a hung process sit on the runner until the default job limit
         shell: pwsh
         run: |
           $icd = Get-ChildItem -Path C:\lavapipe -Recurse -Filter "lvp_icd*.json" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -63,7 +62,7 @@ jobs:
 
           # The loader (vulkan-1.dll) is installed into <SDK>\runtime\x64, not System32, so it must be on PATH
           $loader = Get-ChildItem -Path C:\VulkanSDK -Recurse -Filter "vulkan-1.dll" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1
-          if (-not $loader) { throw "vulkan-1.dll (Vulkan loader) not found under C:\VulkanSDK" }
+          if (-not $loader) { throw "vulkan-1.dll (Vulkan loader) not found under C:\VulkanSDK. If the SDK cache was restored from a run without install_runtime, delete the cache in the repo Actions > Caches page." }
 
           $env:VK_ICD_FILENAMES = $icd.FullName
           $env:VK_LAYER_PATH = "$env:VULKAN_SDK\Bin"
