@@ -446,6 +446,10 @@ namespace NVulkanEngine
 
 		// Finally copy staging buffer to GPU mem
 		CopyBuffer(context, genericStagingBuffer, genericBuffer, sizeOfData);
+
+		// The copy has finished (CopyBuffer waits for the queue) so the staging buffer is not needed anymore
+		vkDestroyBuffer(context->m_VulkanDevice, genericStagingBuffer, nullptr);
+		vkFreeMemory(context->m_VulkanDevice, stagingBufferMemory, nullptr);
 	}
 
 	static VkBuffer CreateUniformBuffer(SRuntimeContext* context, VkDeviceMemory& bufferMemory, VkDeviceSize size)

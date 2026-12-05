@@ -6,21 +6,36 @@
 #include <cstring>
 #include <string>
 
+#if defined(_WIN32)
+#include <crtdbg.h>
+#endif
+
 struct SEngineConfig
 {
 	int      m_MaxFrames     = -1;   // > 0 means render N frames then exit. Used by CI/CD
 	uint32_t m_WindowWidth   = 1920; // Initial window/render resolution
 	uint32_t m_WindowHeight  = 1080;
 
-	// Vulkan
-	bool        m_EnableValidation = false; // Khronos validation layer + debug messenger (--vulkan-validation). Premake passes it for Debug builds
-	std::string m_GpuName;                  // Non-empty selects the first device whose name contains this, case-insensitive (--gpu-name)
+	bool        m_EnableValidation = false;
+	std::string m_GpuName;
 };
 
 inline SEngineConfig& GetEngineConfig()
 {
 	static SEngineConfig s_Config;
 	return s_Config;
+}
+
+// Disable the windows popup "Error Occured!". Used for CI/CD mode
+inline void DisableCrashDialogs()
+{
+#if defined(_WIN32)
+	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+	_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
+	_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+	_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
+	_CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
+#endif
 }
 
 // Usage: VulkanEngine.exe [--frames N] [--resolution WxH] [--vulkan-validation [true|false]] [--gpu-name NAME]
@@ -36,6 +51,10 @@ inline void ParseCommandLine(int argc, char** argv)
 		if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
 		{
 			config.m_MaxFrames = std::atoi(argv[++i]);
+			if (config.m_MaxFrames >= 0)
+			{
+				DisableCrashDialogs(); // Non-interactive run (CI), never wait for someone to click a dialog
+			}
 		}
 		else if (std::strcmp(argv[i], "--vulkan-validation") == 0)
 		{
@@ -54,7 +73,7 @@ inline void ParseCommandLine(int argc, char** argv)
 		else if (std::strcmp(argv[i], "--resolution") == 0 && i + 1 < argc)
 		{
 			unsigned int width = 0, height = 0;
-			if (std::sscanf(argv[++i], "%ux%u", &width, &height) == 2 && width > 0 && height > 0)
+			if (sscanf_s(argv[++i], "%ux%u", &width, &height) == 2 && width > 0 && height > 0)
 			{
 				config.m_WindowWidth  = width;
 				config.m_WindowHeight = height;

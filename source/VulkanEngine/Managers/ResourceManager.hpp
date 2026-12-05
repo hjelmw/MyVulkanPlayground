@@ -64,7 +64,7 @@ namespace NVulkanEngine
 			return GetRenderResource(GetResourceId<TRenderResource>());
 		}
 
-		// Returns the resource in state ready for rendering
+		// Records a barrier and returns the resource in requested state
 		template<class TRenderResource>
 		SRenderResource TransitionResource(VkCommandBuffer commandBuffer, VkAttachmentLoadOp loadOperation, VkImageLayout wantedState)
 		{
@@ -105,6 +105,7 @@ namespace NVulkanEngine
 		void Cleanup(SRuntimeContext* context);
 	private:
 		void DestroyRenderResource(SRuntimeContext* context, SRenderResource& resource);
+		void DestroyUniformBuffer(SRuntimeContext* context, SUniformBufferResource& bufferResource);
 
 		// Shared by every GetResourceId<T>, a static inside the template would be one counter per type
 		static inline uint32_t m_NextRenderResourceId = 0;

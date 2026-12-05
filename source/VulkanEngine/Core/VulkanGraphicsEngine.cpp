@@ -188,6 +188,15 @@ namespace NVulkanEngine
 		m_Swapchain = new CSwapchain();
 		m_Swapchain->Create(m_Context);
 
+		// The swapchain decides the real size 
+#if defined(_DEBUG)
+		if (m_Context->m_RenderResolution.height != m_Swapchain->GetExtent().height || m_Context->m_RenderResolution.width != m_Swapchain->GetExtent().width)
+			std::cout << "Swapchain extent does not match the requested render resolution, swapchain will override" << std::endl;
+#endif // _DEBUG
+
+		m_Context->m_RenderResolution        = m_Swapchain->GetExtent();
+		m_RuntimeContext->m_RenderResolution = m_Context->m_RenderResolution;
+
 		// Owns the bindless table
 		m_ResourceManager = new CResourceManager(m_VulkanInstance);
 		m_ResourceManager->Init(m_RuntimeContext);
@@ -578,7 +587,7 @@ namespace NVulkanEngine
 		vulkan13Features.robustImageAccess = VK_TRUE;
 		vulkan13Features.pNext = &vulkanRobustnessFeatures;
 
-		// Bindless descriptors, see CBindlessTable
+		// Bindless descriptors
 		VkPhysicalDeviceVulkan12Features vulkan12Features{};
 		vulkan12Features.sType                                        = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
 		vulkan12Features.descriptorIndexing                           = VK_TRUE;

@@ -100,6 +100,7 @@ namespace NVulkanEngine
 		// Adding the same buffer again (draw nodes are recreated on resize) replaces it, so give the old slot back first
 		SUniformBufferResource& storedResource = m_BufferResources[(uint32_t)uniformBufferIndex];
 		m_BindlessTable.Release(storedResource.m_BindlessHandle);
+		DestroyUniformBuffer(context, storedResource);
 
 		uniformBufferResource.m_BindlessHandle = m_BindlessTable.RegisterUniformBuffer(context, uniformBuffer, (uint32_t)uniformBufferSize);
 
@@ -172,6 +173,21 @@ namespace NVulkanEngine
 		resource = {};
 	}
 
+	void CResourceManager::DestroyUniformBuffer(SRuntimeContext* context, SUniformBufferResource& bufferResource)
+	{
+		// Safe to call on an empty slot
+		if (bufferResource.m_Buffer != VK_NULL_HANDLE)
+		{
+			vkDestroyBuffer(context->m_VulkanDevice, bufferResource.m_Buffer, nullptr);
+		}
+		if (bufferResource.m_Memory != VK_NULL_HANDLE)
+		{
+			vkFreeMemory(context->m_VulkanDevice, bufferResource.m_Memory, nullptr);
+		}
+		bufferResource.m_Buffer = VK_NULL_HANDLE;
+		bufferResource.m_Memory = VK_NULL_HANDLE;
+	}
+
 	void CResourceManager::Cleanup(SRuntimeContext* context)
 	{
 		for (SRenderResource& resource : m_RenderResources)
@@ -180,7 +196,8 @@ namespace NVulkanEngine
 		for (SUniformBufferResource& bufferResource : m_BufferResources)
 		{
 			m_BindlessTable.Release(bufferResource.m_BindlessHandle);
-			bufferResource.m_BindlessHandle = {};
+			DestroyUniformBuffer(context, bufferResource);
+			bufferResource = {};
 		}
 
 		m_BindlessTable.Cleanup(context);
