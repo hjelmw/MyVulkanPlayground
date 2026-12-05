@@ -72,6 +72,17 @@ jobs:
           $env:VK_LAYER_PATH = "$env:VULKAN_SDK\Bin"
           $env:PATH = "$($loader.DirectoryName);$($icd.DirectoryName);$env:PATH"
 
+          # The validation layer has to be visible to the loader or the engine refuses to start. Register it explicitly in the registry
+          # in addition to VK_LAYER_PATH, in case the loader ignores the environment variable for an elevated process.
+          $layerJson = Join-Path $env:VULKAN_SDK "Bin\VkLayer_khronos_validation.json"
+          if (Test-Path $layerJson) {
+            Write-Host "Validation layer manifest: $layerJson"
+            reg add "HKLM\SOFTWARE\Khronos\Vulkan\ExplicitLayers" /v $layerJson /t REG_DWORD /d 0 /f | Out-Null
+          } else {
+            Write-Host "WARNING: $layerJson not found. Validation layer files anywhere in the SDK:"
+            Get-ChildItem C:\VulkanSDK -Recurse -Filter "VkLayer_khronos_validation*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+          }
+
           # Diagnostics only: print which devices/layers the loader sees. The tool name varies by SDK version.
           $vkinfo = Get-ChildItem "$env:VULKAN_SDK\Bin" -Filter "vulkaninfo*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($vkinfo) { & $vkinfo.FullName --summary } else { Write-Host "vulkaninfo not found in SDK, skipping device summary" }

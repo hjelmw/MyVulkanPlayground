@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
+#include <iostream>
 #include <string>
 
 #if defined(_WIN32)
@@ -36,6 +38,31 @@ inline void DisableCrashDialogs()
 	_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
 	_CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
 #endif
+
+	// Prints the exception message to stderr and exits with code 1. Used for CI/CD
+	std::set_terminate([]()
+	{
+		if (std::exception_ptr currentException = std::current_exception())
+		{
+			try
+			{
+				std::rethrow_exception(currentException);
+			}
+			catch (const std::exception& exception)
+			{
+				std::cout << std::flush;
+				std::fprintf(stderr, "Fatal error (uncaught exception): %s\n", exception.what());
+			}
+			catch (...)
+			{
+				std::cout << std::flush;
+				std::fprintf(stderr, "Fatal error (uncaught exception of unknown type)\n");
+			}
+		}
+		std::cout << std::flush;
+		std::fflush(stderr);
+		std::_Exit(1);
+	});
 }
 
 // Usage: VulkanEngine.exe [--frames N] [--resolution WxH] [--vulkan-validation [true|false]] [--gpu-name NAME]
