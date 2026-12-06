@@ -80,7 +80,7 @@ namespace NVulkanEngine
 		void Read()
 		{
 			SRenderResourceUse resourceUse;
-			resourceUse.m_ResourceId = CResourceManager::GetResourceId<TRenderResource>();
+			resourceUse.m_ResourceId = CResourceManager::GetRenderResourceId<TRenderResource>();
 			resourceUse.m_Access     = EResourceAccess::Read;
 			m_ResourceUses.push_back(resourceUse);
 		}
@@ -89,7 +89,7 @@ namespace NVulkanEngine
 		void Write()
 		{
 			SRenderResourceUse resourceUse;
-			resourceUse.m_ResourceId = CResourceManager::GetResourceId<TRenderResource>();
+			resourceUse.m_ResourceId = CResourceManager::GetRenderResourceId<TRenderResource>();
 			resourceUse.m_Access     = EResourceAccess::Write;
 			m_ResourceUses.push_back(resourceUse);
 		}
@@ -98,7 +98,7 @@ namespace NVulkanEngine
 		void WriteCompute()
 		{
 			SRenderResourceUse resourceUse;
-			resourceUse.m_ResourceId = CResourceManager::GetResourceId<TRenderResource>();
+			resourceUse.m_ResourceId = CResourceManager::GetRenderResourceId<TRenderResource>();
 			resourceUse.m_Access     = EResourceAccess::WriteCompute;
 			m_ResourceUses.push_back(resourceUse);
 		}
@@ -107,7 +107,7 @@ namespace NVulkanEngine
 		void ReadWrite()
 		{
 			SRenderResourceUse resourceUse;
-			resourceUse.m_ResourceId = CResourceManager::GetResourceId<TRenderResource>();
+			resourceUse.m_ResourceId = CResourceManager::GetRenderResourceId<TRenderResource>();
 			resourceUse.m_Access     = EResourceAccess::ReadWrite;
 			m_ResourceUses.push_back(resourceUse);
 		}
@@ -116,7 +116,7 @@ namespace NVulkanEngine
 		void ReadWriteCompute()
 		{
 			SRenderResourceUse resourceUse;
-			resourceUse.m_ResourceId = CResourceManager::GetResourceId<TRenderResource>();
+			resourceUse.m_ResourceId = CResourceManager::GetRenderResourceId<TRenderResource>();
 			resourceUse.m_Access     = EResourceAccess::ReadWriteCompute;
 			m_ResourceUses.push_back(resourceUse);
 		}

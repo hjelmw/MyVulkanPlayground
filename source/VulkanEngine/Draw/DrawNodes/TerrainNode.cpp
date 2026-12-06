@@ -141,10 +141,10 @@ namespace NVulkanEngine
 		}
 
 		// Same render targets as the geometry node so the deferred lighting pass shades the terrain
-		const VkFormat positionsFormat = managers->m_ResourceManager->Get<NRenderResources::SGBufferPositions>().m_Format;
-		const VkFormat normalsFormat   = managers->m_ResourceManager->Get<NRenderResources::SGBufferNormals>().m_Format;
-		const VkFormat albedoFormat    = managers->m_ResourceManager->Get<NRenderResources::SGBufferAlbedo>().m_Format;
-		const VkFormat depthFormat     = managers->m_ResourceManager->Get<NRenderResources::SGBufferDepth>().m_Format;
+		const VkFormat positionsFormat = managers->m_ResourceManager->GetRenderResource<NRenderResources::SGBufferPositions>().m_Format;
+		const VkFormat normalsFormat   = managers->m_ResourceManager->GetRenderResource<NRenderResources::SGBufferNormals>().m_Format;
+		const VkFormat albedoFormat    = managers->m_ResourceManager->GetRenderResource<NRenderResources::SGBufferAlbedo>().m_Format;
+		const VkFormat depthFormat     = managers->m_ResourceManager->GetRenderResource<NRenderResources::SGBufferDepth>().m_Format;
 
 		m_TerrainPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_TerrainPipeline->SetDebugName("Terrain");

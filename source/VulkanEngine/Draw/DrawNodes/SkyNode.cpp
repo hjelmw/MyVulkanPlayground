@@ -34,13 +34,8 @@ namespace NVulkanEngine
 {
 	void CSkyNode::Init(SRuntimeContext* context, SGraphicsManagers* managers)
 	{
-		const SRenderResource atmosphericsAttachment  = managers->m_ResourceManager->Get<NRenderResources::SAtmosphericsSkyBox>();
-		const SRenderResource depthAttachment         = managers->m_ResourceManager->Get<NRenderResources::SGBufferDepth>();
-
-		m_AtmosphericsUniformBuffer = CreateUniformBuffer(context, m_AtmosphericsBufferMemory, sizeof(SAtmosphericsFragmentUniforms));
-
-		m_BindlessTable           = managers->m_ResourceManager->GetBindlessTable();
-		m_AtmosphericsUniformHandle = m_BindlessTable->RegisterUniformBuffer(context, m_AtmosphericsUniformBuffer, sizeof(SAtmosphericsFragmentUniforms));
+		const SRenderResource atmosphericsAttachment  = managers->m_ResourceManager->GetRenderResource<NRenderResources::SAtmosphericsSkyBox>();
+		const SRenderResource depthAttachment         = managers->m_ResourceManager->GetRenderResource<NRenderResources::SGBufferDepth>();
 
 		m_AtmosphericsPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_AtmosphericsPipeline->SetDebugName("Atmospherics Raymarch");
@@ -83,10 +78,7 @@ namespace NVulkanEngine
 		atmosphericsUbo.m_AllowMieScattering     = true;
 		atmosphericsUbo.m_ScatteringIntensity    = g_ScatteringIntensity;
 
-		void* data;
-		vkMapMemory(logicalDevice, m_AtmosphericsBufferMemory, 0, sizeof(SAtmosphericsFragmentUniforms), 0, &data);
-		memcpy(data, &atmosphericsUbo, sizeof(SAtmosphericsFragmentUniforms));
-		vkUnmapMemory(logicalDevice, m_AtmosphericsBufferMemory);
+		managers->m_ResourceManager->CopyUniformData(atmosphericsUbo);
 	}
 
 	void CSkyNode::Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer)
@@ -112,7 +104,7 @@ namespace NVulkanEngine
 
 		CResourceManager* resourceManager = managers->m_ResourceManager;
 
-		vertexPushConstants.m_AtmosphericsBufferIndex = m_AtmosphericsUniformHandle.m_Index;
+		vertexPushConstants.m_AtmosphericsBufferIndex = resourceManager->GetUniformBuffer<SAtmosphericsFragmentUniforms>().m_BindlessHandle.m_Index;
 
 		m_AtmosphericsPipeline->BindPipeline(commandBuffer);
 		m_AtmosphericsPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
@@ -123,14 +115,6 @@ namespace NVulkanEngine
 
 	void CSkyNode::Cleanup(SRuntimeContext* context)
 	{
-		VkDevice device = context->m_VulkanDevice;
-
-		vkDestroyBuffer(device, m_AtmosphericsUniformBuffer, nullptr);
-		vkFreeMemory(device, m_AtmosphericsBufferMemory, nullptr);
-
-		m_BindlessTable->Release(m_AtmosphericsUniformHandle);
-		m_AtmosphericsUniformHandle = {};
-
 		m_AtmosphericsPipeline->Cleanup(context);
 
 		delete m_AtmosphericsPipeline;
