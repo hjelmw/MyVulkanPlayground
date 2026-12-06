@@ -93,6 +93,14 @@ jobs:
           $env:VK_LAYER_PATH = "$env:VULKAN_SDK\Bin"
           $env:PATH = "$($loader.DirectoryName);$($icd.DirectoryName);$env:PATH"
 
+          # Register the lavapipe driver in the registry. The action does this itself, but only when it installs lavapipe, and not on CI/CD cache hits
+          $icdPath = $icd.FullName
+          reg add "HKLM\SOFTWARE\Khronos\Vulkan\Drivers" /v $icdPath /t REG_DWORD /d 0 /f | Out-Null
+
+          # Make sure the driver's own dependencies can be found as well
+          $lvpDll = Get-ChildItem -Path C:\lavapipe -Recurse -Filter "vulkan_lvp.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($lvpDll) { $env:PATH = "$($lvpDll.DirectoryName);$env:PATH" } else { Write-Host "WARNING: vulkan_lvp.dll not found under C:\lavapipe" }
+
           # Add validation layer to registry or error and continue
           $layerJson = Join-Path $env:VULKAN_SDK "Bin\VkLayer_khronos_validation.json"
           if (Test-Path $layerJson) {
