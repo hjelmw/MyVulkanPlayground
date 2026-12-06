@@ -48,6 +48,7 @@ namespace NVulkanEngine
 		uint32_t       m_Size          = 0;
 		VkBuffer       m_Buffer        = VK_NULL_HANDLE;
 		VkDeviceMemory m_Memory        = VK_NULL_HANDLE;
+		void*          m_Mapped        = nullptr; // Stays mapped for the lifetime of the buffer
 		SBindlessHandle m_BindlessHandle = {}; // Slot in the bindless uniform buffer array
 	};
 

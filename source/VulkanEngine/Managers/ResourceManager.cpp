@@ -3,6 +3,8 @@
 #include <Core/VulkanGraphicsEngineUtils.hpp>
 #include <backends/imgui_impl_vulkan.h>
 
+#include <algorithm>
+
 namespace NVulkanEngine
 {
 	CResourceManager::CResourceManager(VkInstance vulkanInstance)
@@ -19,7 +21,7 @@ namespace NVulkanEngine
 	SRenderResource CResourceManager::AddRenderResource(
 		SRuntimeContext*      context,
 		uint32_t              resourceId,
-		const std::string     debugName,
+		const std::string&    debugName,
 		VkSampler             sampler,
 		VkShaderStageFlagBits shaderStageUsageFlags,
 		VkFormat              format,
@@ -77,36 +79,43 @@ namespace NVulkanEngine
 	}
 
 	SUniformBufferResource CResourceManager::AddUniformBuffer(
-		SRuntimeContext*  context, 
+		SRuntimeContext*   context,
+		uint32_t           uniformBufferId,
 		const std::string& debugName,
-		EBufferIndices     uniformBufferIndex,
 		VkDeviceSize       uniformBufferSize)
 	{
-		VkDeviceMemory uniformBufferMemory;
-		VkBuffer uniformBuffer = CreateUniformBuffer(context, uniformBufferMemory, uniformBufferSize);
-
 		SUniformBufferResource uniformBufferResource{};
 
 		if (debugName.length() > 0)
 		{
 			memset(uniformBufferResource.m_DebugName, 0, 64);
-			memcpy(uniformBufferResource.m_DebugName, debugName.c_str(), debugName.length());
+			memcpy(uniformBufferResource.m_DebugName, debugName.c_str(), std::min<size_t>(debugName.length(), 63));
 		}
 
-		uniformBufferResource.m_Buffer = uniformBuffer;
-		uniformBufferResource.m_Memory = uniformBufferMemory;
+		uniformBufferResource.m_Buffer = CreateUniformBuffer(context, uniformBufferResource.m_Memory, uniformBufferSize);
 		uniformBufferResource.m_Size   = (uint32_t)uniformBufferSize;
 
-		// Adding the same buffer again (draw nodes are recreated on resize) replaces it, so give the old slot back first
-		SUniformBufferResource& storedResource = m_BufferResources[(uint32_t)uniformBufferIndex];
+		// Host coherent memory so it can stay mapped, CopyUniformData is then just a memcpy
+		vkMapMemory(context->m_VulkanDevice, uniformBufferResource.m_Memory, 0, uniformBufferSize, 0, &uniformBufferResource.m_Mapped);
+
+		uniformBufferResource.m_BindlessHandle = m_BindlessTable.RegisterUniformBuffer(context, uniformBufferResource.m_Buffer, (uint32_t)uniformBufferSize);
+
+		if (uniformBufferId >= m_UniformBufferResources.size())
+			m_UniformBufferResources.resize(uniformBufferId + 1);
+
+		// Adding the same buffer again replaces it, so give the old slot back first
+		SUniformBufferResource& storedResource = m_UniformBufferResources[uniformBufferId];
 		m_BindlessTable.Release(storedResource.m_BindlessHandle);
 		DestroyUniformBuffer(context, storedResource);
 
-		uniformBufferResource.m_BindlessHandle = m_BindlessTable.RegisterUniformBuffer(context, uniformBuffer, (uint32_t)uniformBufferSize);
-
 		storedResource = uniformBufferResource;
-
 		return uniformBufferResource;
+	}
+
+	const SUniformBufferResource& CResourceManager::GetUniformBuffer(const uint32_t uniformBufferId) const
+	{
+		assert(uniformBufferId < m_UniformBufferResources.size() && "Uniform buffer was never added. Forgot to call AddUniformBuffer()?");
+		return m_UniformBufferResources[uniformBufferId];
 	}
 
 	const SRenderResource& CResourceManager::GetRenderResource(const uint32_t resourceId) const
@@ -121,25 +130,15 @@ namespace NVulkanEngine
 
 		// Looked up every call so the indices are never stale after the resources are recreated on resize
 		SBindlessPushConstants constants{};
-		constants.m_SceneColorStorageIndex = Get<SSceneColor>().m_StorageHandle.m_Index;
-		constants.m_SceneColorIndex        = Get<SSceneColor>().m_SampledHandle.m_Index;
-		constants.m_GBufferPositionsIndex  = Get<SGBufferPositions>().m_SampledHandle.m_Index;
-		constants.m_GBufferNormalsIndex    = Get<SGBufferNormals>().m_SampledHandle.m_Index;
-		constants.m_GBufferAlbedoIndex     = Get<SGBufferAlbedo>().m_SampledHandle.m_Index;
-		constants.m_GBufferDepthIndex      = Get<SGBufferDepth>().m_SampledHandle.m_Index;
-		constants.m_ShadowMapIndex         = Get<SSunShadowMap>().m_SampledHandle.m_Index;
-		constants.m_AtmosphericsIndex      = Get<SAtmosphericsSkyBox>().m_SampledHandle.m_Index;
+		constants.m_SceneColorStorageIndex = GetRenderResource<SSceneColor>().m_StorageHandle.m_Index;
+		constants.m_SceneColorIndex        = GetRenderResource<SSceneColor>().m_SampledHandle.m_Index;
+		constants.m_GBufferPositionsIndex  = GetRenderResource<SGBufferPositions>().m_SampledHandle.m_Index;
+		constants.m_GBufferNormalsIndex    = GetRenderResource<SGBufferNormals>().m_SampledHandle.m_Index;
+		constants.m_GBufferAlbedoIndex     = GetRenderResource<SGBufferAlbedo>().m_SampledHandle.m_Index;
+		constants.m_GBufferDepthIndex      = GetRenderResource<SGBufferDepth>().m_SampledHandle.m_Index;
+		constants.m_ShadowMapIndex         = GetRenderResource<SSunShadowMap>().m_SampledHandle.m_Index;
+		constants.m_AtmosphericsIndex      = GetRenderResource<SAtmosphericsSkyBox>().m_SampledHandle.m_Index;
 		return constants;
-	}
-
-	const SUniformBufferResource CResourceManager::GetBufferResource(const EBufferIndices index)
-	{
-		return m_BufferResources[(uint32_t)index];
-	}
-
-	const std::array<SUniformBufferResource, (uint32_t)EBufferIndices::Count> CResourceManager::GetBufferResources()
-	{
-		return m_BufferResources;
 	}
 
 	SRenderResource CResourceManager::TransitionResource(
@@ -176,6 +175,11 @@ namespace NVulkanEngine
 	void CResourceManager::DestroyUniformBuffer(SRuntimeContext* context, SUniformBufferResource& bufferResource)
 	{
 		// Safe to call on an empty slot
+		if (bufferResource.m_Mapped && bufferResource.m_Memory != VK_NULL_HANDLE)
+		{
+			vkUnmapMemory(context->m_VulkanDevice, bufferResource.m_Memory);
+			bufferResource.m_Mapped = nullptr;
+		}
 		if (bufferResource.m_Buffer != VK_NULL_HANDLE)
 		{
 			vkDestroyBuffer(context->m_VulkanDevice, bufferResource.m_Buffer, nullptr);
@@ -193,7 +197,7 @@ namespace NVulkanEngine
 		for (SRenderResource& resource : m_RenderResources)
 			DestroyRenderResource(context, resource);
 
-		for (SUniformBufferResource& bufferResource : m_BufferResources)
+		for (SUniformBufferResource& bufferResource : m_UniformBufferResources)
 		{
 			m_BindlessTable.Release(bufferResource.m_BindlessHandle);
 			DestroyUniformBuffer(context, bufferResource);

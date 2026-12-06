@@ -742,13 +742,18 @@ namespace NVulkanEngine
 		constexpr uint32_t shadowMapRes = 4096;
 		const VkFormat shadowMapFormat = FindDepthFormat(m_Context->m_PhysicalDevice);
 
-		m_ResourceManager->Add<SGBufferPositions>  (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
-		m_ResourceManager->Add<SGBufferNormals>    (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
-		m_ResourceManager->Add<SGBufferAlbedo>     (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
-		m_ResourceManager->Add<SGBufferDepth>      (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight, shadowMapFormat);
-		m_ResourceManager->Add<SSunShadowMap>      (m_RuntimeContext, m_LinearClamp, shadowMapRes, shadowMapRes);
-		m_ResourceManager->Add<SAtmosphericsSkyBox>(m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
-		m_ResourceManager->Add<SSceneColor>        (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
+		m_ResourceManager->AddRenderResource<SGBufferPositions>  (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
+		m_ResourceManager->AddRenderResource<SGBufferNormals>    (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
+		m_ResourceManager->AddRenderResource<SGBufferAlbedo>     (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
+		m_ResourceManager->AddRenderResource<SGBufferDepth>      (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight, shadowMapFormat);
+		m_ResourceManager->AddRenderResource<SSunShadowMap>      (m_RuntimeContext, m_LinearClamp, shadowMapRes, shadowMapRes);
+		m_ResourceManager->AddRenderResource<SAtmosphericsSkyBox>(m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
+		m_ResourceManager->AddRenderResource<SSceneColor>        (m_RuntimeContext, m_LinearClamp, screenWidth, screenHeight);
+
+		// They get filled with data by the draw nodes through CopyUniformData
+		m_ResourceManager->AddUniformBuffer<SDeferredLightingFragmentUniforms>(m_RuntimeContext, "Deferred Lighting Fragment Uniforms");
+		m_ResourceManager->AddUniformBuffer<SAtmosphericsFragmentUniforms>    (m_RuntimeContext, "Atmospherics Fragment Uniforms");
+		m_ResourceManager->AddUniformBuffer<SDebugVertexUniforms>             (m_RuntimeContext, "Debug Vertex Uniforms");
 	}
 
 	void CVulkanGraphicsEngine::InitDrawNodes()
