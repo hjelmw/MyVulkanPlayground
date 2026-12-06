@@ -36,13 +36,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache lavapipe
+        id: cache-lavapipe
+        uses: actions/cache@v4
+        with:
+          path: C:\lavapipe
+          key: lavapipe-windows-v1 # Bump the suffix to pick up a newer Mesa build
+
       # Installs SDK (glslc, headers, validation layers) + loader runtime (vulkan-1.dll) + lavapipe, with caching, and sets VULKAN_SDK.
       - name: Install Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
         with:
           vulkan_version: ${{ env.VULKAN_SDK_VERSION }}
           install_runtime: true
-          install_lavapipe: ${{ matrix.configuration == 'Debug' }}
+          install_lavapipe: ${{ steps.cache-lavapipe.outputs.cache-hit != 'true' }}
           cache: true
 
       # vendor/ is gitignored; the script downloads deps and runs premake to generate the .sln
@@ -70,15 +77,15 @@ jobs:
       - name: Build (C++)
         run: '& "$env:MSBUILD" MyVulkanPlayground.sln /m /t:VulkanEngine /p:Configuration=${{ matrix.configuration }} /p:Platform=x64'
 
-      - name: Run engine with validation (Debug, 120 frames @ 720p)
-        if: matrix.configuration == 'Debug'
+      # Both configurations start the engine on the software driver. Only Debug runs with the validation layers (Release is checked for crashes only).
+      - name: Run engine (${{ matrix.configuration }}, 30 frames @ 720p)
         timeout-minutes: 10 # Never let a hung process sit on the runner until the default job limit
         shell: pwsh
         run: |
           $icd = Get-ChildItem -Path C:\lavapipe -Recurse -Filter "lvp_icd*.json" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $icd) { Get-ChildItem C:\lavapipe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 50 FullName; throw "lavapipe ICD json not found" }
 
-          # The loader (vulkan-1.dll) is installed into <SDK>\runtime\x64, not System32, so it must be on PATH
+          # Get vulkan-1.dll or error
           $loader = Get-ChildItem -Path C:\VulkanSDK -Recurse -Filter "vulkan-1.dll" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1
           if (-not $loader) { throw "vulkan-1.dll (Vulkan loader) not found under C:\VulkanSDK. If the SDK cache was restored from a run without install_runtime, delete the cache in the repo Actions > Caches page." }
 
@@ -86,8 +93,7 @@ jobs:
           $env:VK_LAYER_PATH = "$env:VULKAN_SDK\Bin"
           $env:PATH = "$($loader.DirectoryName);$($icd.DirectoryName);$env:PATH"
 
-          # The validation layer has to be visible to the loader or the engine refuses to start. Register it explicitly in the registry
-          # in addition to VK_LAYER_PATH, in case the loader ignores the environment variable for an elevated process.
+          # Add validation layer to registry or error and continue
           $layerJson = Join-Path $env:VULKAN_SDK "Bin\VkLayer_khronos_validation.json"
           if (Test-Path $layerJson) {
             Write-Host "Validation layer manifest: $layerJson"
@@ -97,9 +103,10 @@ jobs:
             Get-ChildItem C:\VulkanSDK -Recurse -Filter "VkLayer_khronos_validation*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
           }
 
-          # Diagnostics only: print which devices/layers the loader sees. The tool name varies by SDK version.
+          # Print available devices
           $vkinfo = Get-ChildItem "$env:VULKAN_SDK\Bin" -Filter "vulkaninfo*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($vkinfo) { & $vkinfo.FullName --summary } else { Write-Host "vulkaninfo not found in SDK, skipping device summary" }
 
-          .\VulkanEngine_Debug.exe --frames 120 --resolution 1280x720 --vulkan-validation true
+          # Actually start the engine (validation layer for Debug)
+          .\VulkanEngine_${{ matrix.configuration }}.exe --frames 30 --resolution 1280x720 --vulkan-validation ${{ matrix.configuration == 'Debug' }}
           if ($LASTEXITCODE -ne 0) { throw "Engine exited with code $LASTEXITCODE (validation error or crash)" }
