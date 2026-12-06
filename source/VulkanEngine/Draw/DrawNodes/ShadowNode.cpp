@@ -34,7 +34,7 @@ namespace NVulkanEngine
 			terrainModel->RegisterShadowBindless(context, managers->m_ResourceManager->GetBindlessTable());
 		}
 
-		VkFormat shadowMapFormat = managers->m_ResourceManager->Get<NRenderResources::SSunShadowMap>().m_Format;
+		VkFormat shadowMapFormat = managers->m_ResourceManager->GetRenderResource<NRenderResources::SSunShadowMap>().m_Format;
 
 		m_ShadowPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_ShadowPipeline->SetDebugName("Shadowmap Models");

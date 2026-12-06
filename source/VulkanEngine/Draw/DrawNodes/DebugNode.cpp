@@ -8,10 +8,7 @@ namespace NVulkanEngine
 {
 	void CDebugNode::Init(SRuntimeContext* context, SGraphicsManagers* managers)
 	{
-		VkFormat sceneColorFormat = managers->m_ResourceManager->Get<NRenderResources::SSceneColor>().m_Format;
-
-		// The resource manager registers the buffer in the bindless table, see Draw for the index
-		managers->m_ResourceManager->AddUniformBuffer(context, "DebugLines Uniforms", EBufferIndices::DebugLines, sizeof(SDebugVertexUniforms));
+		VkFormat sceneColorFormat = managers->m_ResourceManager->GetRenderResource<NRenderResources::SSceneColor>().m_Format;
 
 		m_DebugPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_DebugPipeline->SetDebugName("Debug Lines");
@@ -28,8 +25,6 @@ namespace NVulkanEngine
 
 	void CDebugNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
 	{
-		SUniformBufferResource bufferResource = managers->m_ResourceManager->GetBufferResource(EBufferIndices::DebugLines);
-
 		glm::mat4 cameraLookAt = managers->m_InputManager->GetCamera()->GetLookAtMatrix();
 		glm::mat4 cameraProj = managers->m_InputManager->GetCamera()->GetProjectionMatrix();
 		glm::mat4 cameraViewProj = cameraProj * cameraLookAt;
@@ -37,10 +32,7 @@ namespace NVulkanEngine
 		SDebugVertexUniforms debugUniformConstants{};
 		debugUniformConstants.m_ViewProjectionMatrix = cameraViewProj;
 
-		void* data;
-		vkMapMemory(logicalDevice, bufferResource.m_Memory, 0, sizeof(SDebugVertexUniforms), 0, &data);
-		memcpy(data, &debugUniformConstants, sizeof(SDebugVertexUniforms));
-		vkUnmapMemory(logicalDevice, bufferResource.m_Memory);
+		managers->m_ResourceManager->CopyUniformData(debugUniformConstants);
 	}
 
 	void CDebugNode::Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer)
@@ -56,7 +48,7 @@ namespace NVulkanEngine
 		m_DebugPipeline->BindPipeline(commandBuffer);
 
 		SDebugPushConstants constants{};
-		constants.m_DebugBufferIndex = resourceManager->GetBufferResource(EBufferIndices::DebugLines).m_BindlessHandle.m_Index;
+		constants.m_DebugBufferIndex = resourceManager->GetUniformBuffer<SDebugVertexUniforms>().m_BindlessHandle.m_Index;
 		m_DebugPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
 		m_DebugPipeline->PushNodeConstants(commandBuffer, &constants, sizeof(constants));
 

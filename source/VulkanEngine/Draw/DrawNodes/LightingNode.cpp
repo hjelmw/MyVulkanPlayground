@@ -20,13 +20,8 @@ namespace NVulkanEngine
 	{
 		using namespace NRenderResources;
 
-		m_DeferredUniformBuffer = CreateUniformBuffer(context, m_DeferredLightBufferMemory, sizeof(SDeferredLightingFragmentUniforms));
-
-		m_BindlessTable         = managers->m_ResourceManager->GetBindlessTable();
-		m_DeferredUniformHandle = m_BindlessTable->RegisterUniformBuffer(context, m_DeferredUniformBuffer, sizeof(SDeferredLightingFragmentUniforms));
-
-		const VkFormat sceneColorAttachmentFormat = managers->m_ResourceManager->Get<SSceneColor>().m_Format;
-		const VkFormat depthFormat = managers->m_ResourceManager->Get<SGBufferDepth>().m_Format;
+		const VkFormat sceneColorAttachmentFormat = managers->m_ResourceManager->GetRenderResource<SSceneColor>().m_Format;
+		const VkFormat depthFormat = managers->m_ResourceManager->GetRenderResource<SGBufferDepth>().m_Format;
 
 		m_DeferredPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_DeferredPipeline->SetVertexShader("shaders/deferred.vert.spv");
@@ -58,10 +53,7 @@ namespace NVulkanEngine
 		deferredLightingUbo.m_SunColor                   = g_SunColor;
 		deferredLightingUbo.m_AmbientIntensity           = g_AmbientIntensity;
 
-		void* data;
-		vkMapMemory(logicalDevice, m_DeferredLightBufferMemory, 0, sizeof(SDeferredLightingFragmentUniforms), 0, &data);
-		memcpy(data, &deferredLightingUbo, sizeof(SDeferredLightingFragmentUniforms));
-		vkUnmapMemory(logicalDevice, m_DeferredLightBufferMemory);
+		managers->m_ResourceManager->CopyUniformData(deferredLightingUbo);
 	}
 
 	void CLightingNode::Draw(SRuntimeContext* context, SGraphicsManagers* managers, VkCommandBuffer commandBuffer)
@@ -73,7 +65,7 @@ namespace NVulkanEngine
 		m_DeferredPipeline->BindPipeline(commandBuffer);
 
 		SDeferredLightingPushConstants constants{};
-		constants.m_LightingBufferIndex = m_DeferredUniformHandle.m_Index;
+		constants.m_LightingBufferIndex = resourceManager->GetUniformBuffer<SDeferredLightingFragmentUniforms>().m_BindlessHandle.m_Index;
 		m_DeferredPipeline->PushBindlessConstants(commandBuffer, resourceManager->GetBindlessConstants());
 		m_DeferredPipeline->PushNodeConstants(commandBuffer, &constants, sizeof(constants));
 
@@ -83,12 +75,6 @@ namespace NVulkanEngine
 
 	void CLightingNode::Cleanup(SRuntimeContext* context)
 	{
-		vkDestroyBuffer(context->m_VulkanDevice, m_DeferredUniformBuffer, nullptr);
-		vkFreeMemory(context->m_VulkanDevice, m_DeferredLightBufferMemory, nullptr);
-
-		m_BindlessTable->Release(m_DeferredUniformHandle);
-		m_DeferredUniformHandle = {};
-
 		m_DeferredPipeline->Cleanup(context);
 
 		delete m_DeferredPipeline;

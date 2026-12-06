@@ -16,10 +16,10 @@ namespace NVulkanEngine
 			model->RegisterGeometryBindless(context, managers->m_ResourceManager->GetBindlessTable());
 		}
 
-		VkFormat positionsFormat = managers->m_ResourceManager->Get<SGBufferPositions>().m_Format;
-		VkFormat normalsFormat   = managers->m_ResourceManager->Get<SGBufferNormals>().m_Format;
-		VkFormat albedoFormat    = managers->m_ResourceManager->Get<SGBufferAlbedo>().m_Format;
-		VkFormat depthFormat     = managers->m_ResourceManager->Get<SGBufferDepth>().m_Format;
+		VkFormat positionsFormat = managers->m_ResourceManager->GetRenderResource<SGBufferPositions>().m_Format;
+		VkFormat normalsFormat   = managers->m_ResourceManager->GetRenderResource<SGBufferNormals>().m_Format;
+		VkFormat albedoFormat    = managers->m_ResourceManager->GetRenderResource<SGBufferAlbedo>().m_Format;
+		VkFormat depthFormat     = managers->m_ResourceManager->GetRenderResource<SGBufferDepth>().m_Format;
 
 		m_GeometryPipeline = new CPipeline(EPipelineType::GRAPHICS);
 		m_GeometryPipeline->SetVertexShader("shaders/geometry.vert.spv");
