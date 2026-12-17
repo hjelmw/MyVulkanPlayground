@@ -110,9 +110,13 @@ void main()
 	}
 
 	// Ambient keeps shadowed areas from going completely black
-	vec3 ambient = SDeferredLightingConstants.m_AmbientIntensity * albedo;
+	vec3 ambient = SDeferredLightingConstants.m_AmbientColor * SDeferredLightingConstants.m_AmbientIntensity * albedo;
 
 	fragColor = ambient + directLight * shadow;
+
+	// Distance fog, same color the clouds fade into
+	float fogAmount = 1.0f - exp(-length(viewPos - position) * SDeferredLightingConstants.m_FogDensity);
+	fragColor = mix(fragColor, SDeferredLightingConstants.m_FogColor, clamp(fogAmount, 0.0f, 1.0f));
 
 	outFragColor = vec4(fragColor, 1.0f);
 

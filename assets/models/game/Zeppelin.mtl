@@ -1,0 +1,32 @@
+newmtl Hull
+Ns 16.0
+Ka 0.0 0.0 0.0
+Kd 0.620 0.640 0.680
+Ks 0.1 0.1 0.1
+d 1.0
+illum 2
+
+newmtl Stripe
+Ns 16.0
+Ka 0.0 0.0 0.0
+Kd 0.700 0.120 0.100
+Ks 0.1 0.1 0.1
+d 1.0
+illum 2
+
+newmtl Fin
+Ns 16.0
+Ka 0.0 0.0 0.0
+Kd 0.450 0.470 0.500
+Ks 0.1 0.1 0.1
+d 1.0
+illum 2
+
+newmtl Gondola
+Ns 16.0
+Ka 0.0 0.0 0.0
+Kd 0.220 0.200 0.180
+Ks 0.1 0.1 0.1
+d 1.0
+illum 2
+

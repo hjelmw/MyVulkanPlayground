@@ -79,6 +79,12 @@ struct SDeferredLightingFragmentUniforms
 	//
 	vec3  m_SunColor         INIT_VEC3;
 	float m_AmbientIntensity INIT_FLOAT;
+	//
+	vec3  m_AmbientColor     INIT_VEC3;
+	float m_FogDensity       INIT_FLOAT; // Exponential fog, per world unit
+	//
+	vec3  m_FogColor         INIT_VEC3;
+	float m_Pad0             INIT_FLOAT;
 };
 
 struct STerrainVertexPushConstants
@@ -124,6 +130,40 @@ struct SAtmosphericsFragmentUniforms
 	uint   m_AllowMieScattering      INIT_INTEGER;
 	float  m_ScatteringIntensity     INIT_FLOAT;
 	vec2   m_Pad0                    INIT_VEC2;
+};
+
+#define MAX_CLOUD_CLUSTERS 16
+
+struct SCloudPushConstants
+{
+	mat4 m_InvViewProjectionMatrix INIT_MAT4;
+	//
+	uint m_CloudBufferIndex        INIT_INTEGER;
+};
+
+struct SCloudFragmentUniforms
+{
+	vec3  m_CameraPosition   INIT_VEC3;
+	float m_Time             INIT_FLOAT;
+	//
+	vec3  m_LightDirection   INIT_VEC3; // Towards the sun or the moon
+	float m_LightIntensity   INIT_FLOAT;
+	//
+	vec3  m_LightColor       INIT_VEC3;
+	float m_AmbientIntensity INIT_FLOAT;
+	//
+	vec3  m_AmbientColor     INIT_VEC3;
+	float m_FogDensity       INIT_FLOAT;
+	//
+	vec3  m_FogColor         INIT_VEC3;
+	float m_MaxDistance      INIT_FLOAT; // The raymarch gives up here
+	//
+	int   m_NumClusters      INIT_INTEGER;
+	int   m_NumSteps         INIT_INTEGER;
+	int   m_NumLightSteps    INIT_INTEGER;
+	float m_Density          INIT_FLOAT;
+	//
+	vec4  m_Clusters[MAX_CLOUD_CLUSTERS]; // xyz is the center and w the radius of every cloud volume
 };
 
 struct SDebugVertexUniforms

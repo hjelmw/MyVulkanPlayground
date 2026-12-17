@@ -48,6 +48,8 @@ namespace NVulkanEngine
 		void SetPrimitiveTopology(VkPrimitiveTopology primitiveTopology);
 		void SetCullingMode(VkCullModeFlagBits cullMode);
 		void SetDepthBias(float constantFactor, float slopeFactor);
+		// Blends the color attachments over what is already in them. Output must be premultiplied (rgb already multiplied by alpha)
+		void SetPremultipliedAlphaBlend(bool enable);
 
 		// Shader outputs
 		void AddColorAttachment(VkFormat colorFormat);
@@ -87,6 +89,8 @@ namespace NVulkanEngine
 		std::vector<VkFormat> m_ColorAttachmentFormats = {};
 
 		VkCullModeFlagBits    m_CullMode               = VK_CULL_MODE_BACK_BIT;
+
+		bool                  m_AlphaBlendEnable       = false;
 
 		bool                  m_DepthBiasEnable        = false;
 		float                 m_DepthBiasConstant      = 0.0f;

@@ -87,6 +87,10 @@ namespace NVulkanEngine
 		glm::mat4          GetTransform();
 		void               SetTransform(glm::mat4 transform);
 
+		// Invisible models are skipped by the geometry and shadow passes. The game pools its dynamic objects this way
+		bool               IsVisible() const { return m_Visible; }
+		void               SetVisible(bool visible) { m_Visible = visible; }
+
 		glm::AABB          GetAABB();
 		void               SetAABB(const glm::AABB& aabb);
 
@@ -162,6 +166,7 @@ namespace NVulkanEngine
 		CTexture*              m_ModelTexture       = nullptr;
 
 		bool                   m_IsTerrainModel     = false;
+		bool                   m_Visible            = true;
 
 		// Slots in the bindless table. Cleanup doesn't get the table so the model remembers it
 		CBindlessTable*        m_BindlessTable      = nullptr;

@@ -23,6 +23,7 @@ namespace NVulkanEngine
 		void SetUp(glm::vec3 up);
 		void SetNear(float near);
 		void SetFar(float far);
+		void SetFovDegrees(float fovDegrees);
 
 		glm::vec3 GetPosition();
 		glm::vec3 GetDirection();
@@ -46,6 +47,7 @@ namespace NVulkanEngine
 
 		float m_Near = 0.0f;
 		float m_Far  = 0.0f;
+		float m_FovDegrees = 90.0f;
 	};
 
 };

@@ -13,13 +13,13 @@ void main()
 {
     vec3 normal = normalize(inNormal);
 
-    // Heightmap texel / 256 (TerrainNode.cpp uses height scale 64/256 and shift 16 before the model transform), 0 is sea level
-    float height = clamp((inHeight + 16.0f) / 64.0f, 0.0f, 1.0f);
+    // inHeight is the world height. The sea is at -640 and the highest peaks reach about 1900, see TerrainNode.cpp
+    float height = clamp((inHeight + 640.0f) / 2550.0f, 0.0f, 1.0f);
 
-    vec3 albedo = mix(vec3(0.22f, 0.35f, 0.15f), vec3(0.40f, 0.36f, 0.30f), smoothstep(0.02f, 0.30f, height)); // grass -> rock
+    vec3 albedo = mix(vec3(0.22f, 0.35f, 0.15f), vec3(0.40f, 0.36f, 0.30f), smoothstep(0.02f, 0.40f, height)); // grass -> rock
     albedo      = mix(albedo, vec3(0.30f, 0.29f, 0.27f), 1.0f - smoothstep(0.55f, 0.85f, normal.y));            // steep slopes -> rock
-    albedo      = mix(albedo, vec3(0.95f, 0.95f, 0.97f), smoothstep(0.45f, 0.65f, height));                      // snow caps
-    if (height <= 0.0f)
+    albedo      = mix(albedo, vec3(0.95f, 0.95f, 0.97f), smoothstep(0.62f, 0.80f, height));                      // snow caps
+    if (height <= 0.001f)
     {
         albedo = vec3(0.05f, 0.15f, 0.35f); // sea
     }

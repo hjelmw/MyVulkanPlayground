@@ -5,6 +5,7 @@
 #include "DrawNodes/LightingNode.hpp"
 #include "DrawNodes/TerrainNode.hpp"
 #include "DrawNodes/SkyNode.hpp"
+#include "DrawNodes/CloudNode.hpp"
 #include "DrawNodes/ShadowNode.hpp"
 #include "DrawNodes/PostProcessNode.hpp"
 #include "DrawNodes/DebugNode.hpp"
@@ -82,6 +83,12 @@ namespace NVulkanEngine
 		lightingNode->Read<SAtmosphericsSkyBox>();
 		lightingNode->Write<SSceneColor>();
 
+		// Clouds are blended over the lit scene. They stop at what the g-buffer has in front of them
+		auto cloudNode = std::make_unique<CCloudNode>();
+		cloudNode->Read<SGBufferPositions>();
+		cloudNode->Read<SGBufferDepth>();
+		cloudNode->ReadWrite<SSceneColor>();
+
 		auto postProcessNode = std::make_unique<CPostProcessNode>();
 		postProcessNode->ReadWriteCompute<SSceneColor>();
 
@@ -93,6 +100,7 @@ namespace NVulkanEngine
 		m_DrawGraph->Add(std::move(shadowNode));
 		m_DrawGraph->Add(std::move(skyNode));
 		m_DrawGraph->Add(std::move(lightingNode));
+		m_DrawGraph->Add(std::move(cloudNode));
 		m_DrawGraph->Add(std::move(postProcessNode));
 		m_DrawGraph->Add(std::move(debugNode));
 	}

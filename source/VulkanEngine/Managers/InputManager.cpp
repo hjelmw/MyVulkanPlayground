@@ -6,6 +6,19 @@ namespace NVulkanEngine
 {
 	void CInputManager::ProcessKeyboardInputs(GLFWwindow* window, int key, int scancode, int action, int mods)
 	{
+		if (key >= 0 && key < s_NumKeys)
+		{
+			if (action == GLFW_PRESS)
+			{
+				m_Keys[key]       = true;
+				m_KeyPresses[key] = true;
+			}
+			else if (action == GLFW_RELEASE)
+			{
+				m_Keys[key] = false;
+			}
+		}
+
 		if (action == GLFW_PRESS)
 		{
 			switch (key)
@@ -91,8 +104,50 @@ namespace NVulkanEngine
 		}
 	}
 
+	bool CInputManager::IsKeyDown(int glfwKey) const
+	{
+		return glfwKey >= 0 && glfwKey < s_NumKeys && m_Keys[glfwKey];
+	}
+
+	bool CInputManager::WasKeyPressed(int glfwKey) const
+	{
+		return glfwKey >= 0 && glfwKey < s_NumKeys && m_KeyPresses[glfwKey];
+	}
+
+	void CInputManager::ClearKeyPresses()
+	{
+		for (bool& pressed : m_KeyPresses)
+			pressed = false;
+	}
+
+	void CInputManager::SetExternalCamera(bool enabled)
+	{
+		m_UseExternalCamera = enabled;
+	}
+
+	void CInputManager::SetExternalCameraPose(const glm::vec3& position, const glm::vec3& direction, const glm::vec3& up, float fovDegrees)
+	{
+		m_ExternalPosition  = position;
+		m_ExternalDirection = glm::normalize(direction);
+		m_ExternalUp        = up;
+		m_ExternalFov       = fovDegrees;
+	}
+
 	void CInputManager::UpdateCameraTransforms(SInternalContext* context, float deltaTime)
 	{
+		if (m_UseExternalCamera)
+		{
+			m_Camera.SetPosition(m_ExternalPosition);
+			m_Camera.SetDirection(m_ExternalDirection);
+			m_Camera.SetUp(m_ExternalUp);
+			m_Camera.SetFovDegrees(m_ExternalFov);
+			m_Camera.SetNear(10.0f);
+			m_Camera.SetFar(250000.0f);
+			m_Camera.UpdateCamera(context->m_RenderResolution);
+			return;
+		}
+
+		m_Camera.SetFovDegrees(90.0f); // Back to the free fly camera's field of view
 		const float sensitivity_mouse = 1.0f;
 		const float sensitivity_keys  = m_KeyStatus.m_Shift ? 8.0f : 2.0f;
 

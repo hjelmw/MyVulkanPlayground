@@ -3,11 +3,10 @@
 #include "Utils/Pipeline.hpp"
 #include "ShaderConstants.hpp"
 
+#include <Scene/Environment.hpp>
+
 #include <imgui.h>
 #include <glm-aabb/AABB.hpp>
-
-static float g_SunZenithDegrees  = 45.0f;
-static float g_SunAzimuthDegrees = 45.0f;
 
 // How far behind the occluder (in world units) a receiver must be to count as shadowed
 static float g_ShadowBiasWorldUnits = 64.0f;
@@ -53,33 +52,19 @@ namespace NVulkanEngine
 		m_TerrainShadowPipeline->SetFragmentShader("shaders/shadow.frag.spv");
 		m_TerrainShadowPipeline->SetCullingMode(VK_CULL_MODE_BACK_BIT);
 		m_TerrainShadowPipeline->SetDepthBias(0.0f, 1.5f); // Slope scaled bias against acne from the low sun grazing the heightmap
-		m_TerrainShadowPipeline->SetPrimitiveTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
+		m_TerrainShadowPipeline->SetPrimitiveTopology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
 		m_TerrainShadowPipeline->SetVertexInput((uint32_t)CTerrainNode::GetVertexStride(), VK_VERTEX_INPUT_RATE_VERTEX);
 		m_TerrainShadowPipeline->AddVertexAttribute(0, VK_FORMAT_R32G32B32_SFLOAT, 0);
 		m_TerrainShadowPipeline->AddDepthAttachment(shadowMapFormat);
 		m_TerrainShadowPipeline->CreatePipeline(context, managers->m_ResourceManager->GetBindlessTable());
 	}
 
-	glm::mat4 GetZenithAzimuthRotationMatrix(float zenithRadians, float azimuthRadians)
-	{
-		glm::mat4 rotationZenith = glm::identity<glm::mat4>();
-		glm::mat4 rotationAzimuth= glm::identity<glm::mat4>();
-		rotationZenith  = glm::rotate(rotationZenith, zenithRadians, glm::vec3(0.0f, 1.0f, 0.0f));
-		rotationAzimuth = glm::rotate(rotationAzimuth, azimuthRadians, glm::vec3(1.0f, 0.0f, 0.0f));
-
-		glm::mat4 rotationMatrix = rotationZenith * rotationAzimuth;
-		return rotationMatrix;
-	}
-
 	void GetSunlightTransformAndDirection(const SGraphicsManagers* managers, glm::vec3& sunlightDirection, glm::mat4& lookatMatrix, glm::mat4& projectionMatrix, float& depthRange)
 	{
 		glm::AABB sceneBounds = managers->m_Modelmanager->GetSceneBounds();
 
-		glm::mat4 sunlightrotationMatrix = glm::identity<glm::mat4>();
-		sunlightrotationMatrix = glm::rotate(sunlightrotationMatrix, glm::radians(g_SunAzimuthDegrees), glm::vec3(0.0f, 1.0f, 0.0f));
-		sunlightrotationMatrix = glm::rotate(sunlightrotationMatrix, glm::radians(g_SunZenithDegrees), glm::vec3(0.0f, 0.0f, 1.0f));
-
-		glm::vec3 sunlightForwardVector = -(sunlightrotationMatrix * glm::vec4(0.0f, -1.0f, 0.0f, 0.0f));
+		// Towards the main light. The sun by day and the moon by night, see SEnvironment::SetTimeOfDay
+		glm::vec3 sunlightForwardVector = glm::normalize(GetEnvironment().m_LightDirection);
 		glm::vec3 sunlightRightVector = glm::cross(sunlightForwardVector, glm::vec3(0.0f, 1.0f, 0.0f));
 
 		// If vectors are parallel cross product is not defined
@@ -121,13 +106,8 @@ namespace NVulkanEngine
 
 	void CShadowNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
 	{
-		static float sunZenithAndAzimuth[2] = { g_SunZenithDegrees, g_SunAzimuthDegrees };
-
 		ImGui::Begin("Shadow Pass");
-		ImGui::SliderFloat2("Zenith & Azimuth", sunZenithAndAzimuth, 0.0f, 360.0f);
 		ImGui::SliderFloat("Bias (world units)", &g_ShadowBiasWorldUnits, 0.0f, 1000.0f);
-		g_SunZenithDegrees = sunZenithAndAzimuth[0];
-		g_SunAzimuthDegrees = sunZenithAndAzimuth[1];
 		ImGui::End();
 
 		glm::mat4 sunlightViewMatrix       = glm::identity<glm::mat4>();
@@ -181,8 +161,11 @@ namespace NVulkanEngine
 		constexpr float drawNodeMarkerColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumModels(); i++)
 		{
-			BeginMarker(context->m_VulkanInstance, commandBuffer, "Model", drawNodeMarkerColor);
 			CModel* model = managers->m_Modelmanager->GetModel(i);
+			if (!model->IsVisible())
+				continue;
+
+			BeginMarker(context->m_VulkanInstance, commandBuffer, "Model", drawNodeMarkerColor);
 
 			model->BindVertexAndIndexBuffers(commandBuffer);
 			SShadowPushConstants shadowPush{};
@@ -201,19 +184,22 @@ namespace NVulkanEngine
 
 		for (uint32_t i = 0; i < managers->m_Modelmanager->GetNumTerrainModels(); i++)
 		{
-			BeginMarker(context->m_VulkanInstance, commandBuffer, "Terrain", drawNodeMarkerColor);
 			CModel* terrainModel = managers->m_Modelmanager->GetTerrainModel(i);
+			if (!terrainModel->IsVisible())
+				continue;
+
+			BeginMarker(context->m_VulkanInstance, commandBuffer, "Terrain", drawNodeMarkerColor);
 
 			terrainModel->BindVertexAndIndexBuffers(commandBuffer);
 			SShadowPushConstants shadowPush{};
 			shadowPush.m_ShadowBufferIndex = terrainModel->GetShadowBufferIndex();
 			m_TerrainShadowPipeline->PushNodeConstants(commandBuffer, &shadowPush, sizeof(shadowPush));
 
-			// Each mesh is one triangle strip, see CTerrainNode::Init
+			// Each terrain model has one mesh, the whole tile. See CTerrainNode::Init
 			for (uint32_t j = 0; j < terrainModel->GetNumMeshes(); j++)
 			{
-				SMaterialMesh stripMesh = terrainModel->GetMesh(j);
-				vkCmdDrawIndexed(commandBuffer, stripMesh.m_NumVertices, 1, stripMesh.m_StartIndex, 0, 0);
+				SMaterialMesh tileMesh = terrainModel->GetMesh(j);
+				vkCmdDrawIndexed(commandBuffer, tileMesh.m_NumVertices, 1, tileMesh.m_StartIndex, 0, 0);
 			}
 			EndMarker(context->m_VulkanInstance, commandBuffer);
 		}

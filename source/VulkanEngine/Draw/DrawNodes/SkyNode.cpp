@@ -4,6 +4,8 @@
 #include "Utils/BindlessTable.hpp"
 #include "ShaderConstants.hpp"
 
+#include <Scene/Environment.hpp>
+
 #include <imgui.h>
 
 //
@@ -55,7 +57,7 @@ namespace NVulkanEngine
 
 		glm::vec3 planetCameraPos = glm::vec3(0.0f, g_PlanetRadius + camera->GetPosition().y, 0.0f);
 		glm::vec3 planetCenter    = glm::vec3(0.0f, 0.0f, 0.0f);
-		glm::vec3 sunDirection    = CShadowNode::GetSunlightDirection();
+		glm::vec3 sunDirection    = GetEnvironment().m_SunDirection; // The real sun, not the moon the shadows use at night
 		glm::vec3 planetToSunDir  = sunDirection;
 
 		SAtmosphericsFragmentUniforms atmosphericsUbo{};

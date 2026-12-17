@@ -3,6 +3,8 @@
 // 3rd party
 #include <vulkan/vulkan.h>
 
+#include <functional>
+
 #include <glm/glm.hpp>
 
 #include <GLFW/glfw3.h>
@@ -51,6 +53,23 @@ namespace NVulkanEngine
         void PushLight();
 
         void CreateScene();
+
+        // For the game. The managers live as long as the engine
+        CInputManager*  GetInputManager() { return m_InputManager; }
+        CModelManager*  GetModelManager() { return m_ModelManager; }
+
+        // Where the scene is shown on screen (the central ImGui viewport window), in ImGui screen coordinates. Valid after the first frame
+        struct SViewportRect
+        {
+            float m_MinX = 0.0f;
+            float m_MinY = 0.0f;
+            float m_MaxX = 0.0f;
+            float m_MaxY = 0.0f;
+        };
+        SViewportRect GetViewportRect() const { return m_ViewportRect; }
+
+        // Called every frame while the ImGui frame is open, after the viewport window has been placed. The game draws its HUD in it
+        void SetImGuiCallback(std::function<void()> callback) { m_ImGuiCallback = std::move(callback); }
 
         void DrawFrame();
         bool IsRunning();
@@ -105,6 +124,9 @@ namespace NVulkanEngine
         void     RecordDrawCommands(VkCommandBuffer commandBuffer);
         void	 RenderImGuiDrawData(uint32_t imageIndex);
         void     DoImGuiViewport();
+
+        SViewportRect         m_ViewportRect  = {};
+        std::function<void()> m_ImGuiCallback = nullptr;
 
         bool m_IsRunning = false;
         uint64_t m_FramesRendered = 0;

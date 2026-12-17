@@ -28,6 +28,11 @@ namespace NVulkanEngine
 		m_Far = far;
 	}
 
+	void CCamera::SetFovDegrees(float fovDegrees)
+	{
+		m_FovDegrees = fovDegrees;
+	}
+
 	glm::vec3 CCamera::GetPosition()
 	{
 		return m_PlanetCameraPosition;
@@ -72,7 +77,7 @@ namespace NVulkanEngine
 		);
 
 		m_ProjectionMatrix = glm::perspective(
-			glm::radians(90.0f),
+			glm::radians(m_FovDegrees),
 			(float)renderResolution.width / (float)renderResolution.height,
 			m_Near,
 			m_Far

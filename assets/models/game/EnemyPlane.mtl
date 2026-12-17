@@ -1,0 +1,24 @@
+newmtl Body
+Ns 16.0
+Ka 0.0 0.0 0.0
+Kd 0.720 0.100 0.080
+Ks 0.1 0.1 0.1
+d 1.0
+illum 2
+
+newmtl Wing
+Ns 16.0
+Ka 0.0 0.0 0.0
+Kd 0.550 0.120 0.100
+Ks 0.1 0.1 0.1
+d 1.0
+illum 2
+
+newmtl Trim
+Ns 16.0
+Ka 0.0 0.0 0.0
+Kd 0.100 0.100 0.100
+Ks 0.1 0.1 0.1
+d 1.0
+illum 2
+

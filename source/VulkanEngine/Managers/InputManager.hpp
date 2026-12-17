@@ -22,6 +22,16 @@ namespace NVulkanEngine
 
 		CCamera* GetCamera();
 
+		// Any key, for the game. Uses the GLFW key codes
+		bool IsKeyDown(int glfwKey) const;
+		// True if the key was pressed since the last ClearKeyPresses(). The game clears them once per frame after reading
+		bool WasKeyPressed(int glfwKey) const;
+		void ClearKeyPresses();
+
+		// While enabled the free fly camera input is ignored and the camera stays at the pose set by SetExternalCameraPose
+		void SetExternalCamera(bool enabled);
+		void SetExternalCameraPose(const glm::vec3& position, const glm::vec3& direction, const glm::vec3& up, float fovDegrees);
+
 		// Used as callback for GLFW keyboard input handling
 		void ProcessKeyboardInputs(GLFWwindow* window, int key, int scancode, int action, int mods);
 
@@ -29,6 +39,16 @@ namespace NVulkanEngine
 		void ProcessMouseInput(GLFWwindow* window, int button, int action, int mods);
 	private:
 		CCamera m_Camera;
+
+		static constexpr int s_NumKeys = 512; // GLFW_KEY_LAST is 348
+		bool m_Keys[s_NumKeys]        = {};
+		bool m_KeyPresses[s_NumKeys]  = {};
+
+		bool      m_UseExternalCamera = false;
+		glm::vec3 m_ExternalPosition  = glm::vec3(0.0f, 0.0f, 0.0f);
+		glm::vec3 m_ExternalDirection = glm::vec3(0.0f, 0.0f, -1.0f);
+		glm::vec3 m_ExternalUp        = glm::vec3(0.0f, 1.0f, 0.0f);
+		float     m_ExternalFov       = 75.0f;
 
 		struct SKeyStatus
 		{

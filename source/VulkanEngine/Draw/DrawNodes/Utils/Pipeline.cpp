@@ -45,6 +45,11 @@ namespace NVulkanEngine
 		m_DepthBiasSlope    = slopeFactor;
 	}
 
+	void CPipeline::SetPremultipliedAlphaBlend(bool enable)
+	{
+		m_AlphaBlendEnable = enable;
+	}
+
 	void CPipeline::SetVertexInput(uint32_t stride, VkVertexInputRate vertexInputRate)
 	{
 		VkVertexInputBindingDescription vertexInputBindingDescription{};
@@ -177,7 +182,13 @@ namespace NVulkanEngine
 		for (uint32_t i = 0; i < m_ColorAttachmentFormats.size(); i++)
 		{
 			colorBlendAttachments[i].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-			colorBlendAttachments[i].blendEnable = VK_FALSE;
+			colorBlendAttachments[i].blendEnable = m_AlphaBlendEnable ? VK_TRUE : VK_FALSE;
+			colorBlendAttachments[i].srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+			colorBlendAttachments[i].dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+			colorBlendAttachments[i].colorBlendOp        = VK_BLEND_OP_ADD;
+			colorBlendAttachments[i].srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+			colorBlendAttachments[i].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+			colorBlendAttachments[i].alphaBlendOp        = VK_BLEND_OP_ADD;
 		}
 
 		VkPipelineColorBlendStateCreateInfo colorBlending{};

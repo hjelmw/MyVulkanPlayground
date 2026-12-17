@@ -754,6 +754,7 @@ namespace NVulkanEngine
 		m_ResourceManager->AddUniformBuffer<SDeferredLightingFragmentUniforms>(m_RuntimeContext, "Deferred Lighting Fragment Uniforms");
 		m_ResourceManager->AddUniformBuffer<SAtmosphericsFragmentUniforms>    (m_RuntimeContext, "Atmospherics Fragment Uniforms");
 		m_ResourceManager->AddUniformBuffer<SDebugVertexUniforms>             (m_RuntimeContext, "Debug Vertex Uniforms");
+		m_ResourceManager->AddUniformBuffer<SCloudFragmentUniforms>           (m_RuntimeContext, "Cloud Fragment Uniforms");
 	}
 
 	void CVulkanGraphicsEngine::InitDrawNodes()
@@ -929,6 +930,10 @@ namespace NVulkanEngine
 		ImGui::EndMainMenuBar();
 		VkDescriptorSet sceneColorDescriptor = m_ResourceManager->TransitionResource<NRenderResources::SSceneColor>(m_CommandBuffers[m_FrameIndex], VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL).m_ImguiDescriptor;
 		ImGui::Image((ImTextureID)sceneColorDescriptor, ImGui::GetContentRegionAvail());
+		m_ViewportRect.m_MinX = ImGui::GetItemRectMin().x;
+		m_ViewportRect.m_MinY = ImGui::GetItemRectMin().y;
+		m_ViewportRect.m_MaxX = ImGui::GetItemRectMax().x;
+		m_ViewportRect.m_MaxY = ImGui::GetItemRectMax().y;
 		ImGui::End();
 		ImGui::Begin("Textures");
 
@@ -1166,6 +1171,8 @@ namespace NVulkanEngine
 		BeginMarker(m_VulkanInstance, m_CommandBuffers[m_FrameIndex], "ImGui Viewport", ImGuiMarkerColor);
 
 		DoImGuiViewport();
+		if (m_ImGuiCallback)
+			m_ImGuiCallback();
 		RenderImGuiDrawData(imageIndex);
 		EndMarker(m_VulkanInstance, m_CommandBuffers[m_FrameIndex]);
 

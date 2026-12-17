@@ -149,6 +149,35 @@ vec4 CalculateScatteredLight(vec3 rayOrigin, vec3 rayDirection)
 	return 1.0f - exp(-finalInscatteredLight);
 }
 
+float Hash13(vec3 p)
+{
+	p = fract(p * 0.1031f);
+	p += dot(p, p.zyx + 31.32f);
+	return fract((p.x + p.y) * p.z);
+}
+
+// Stars and the moon. The moon sits opposite of the sun so it rises when the sun sets
+vec3 CalculateNightSky(vec3 rayDirection, vec3 sunDirection)
+{
+	const float night = smoothstep(0.05f, -0.15f, sunDirection.y);
+	if (night <= 0.0f || rayDirection.y < -0.02f)
+		return vec3(0.0f);
+
+	const vec3 starCell = floor(rayDirection * 260.0f);
+	const float starHash = Hash13(starCell);
+	const float star = step(0.9965f, starHash) * (0.35f + 0.65f * fract(starHash * 91.7f));
+
+	const vec3  moonDirection = -sunDirection;
+	const float moonCos       = dot(rayDirection, moonDirection);
+	const float moonDisc      = smoothstep(0.99958f, 0.99972f, moonCos);
+	const float moonGlow      = pow(max(moonCos, 0.0f), 600.0f) * 0.3f;
+	const float moonVisible   = smoothstep(-0.05f, 0.08f, moonDirection.y);
+
+	vec3 color = vec3(star) * night;
+	color += (vec3(0.92f, 0.95f, 1.0f) * moonDisc + vec3(0.45f, 0.55f, 0.9f) * moonGlow) * moonVisible * night;
+	return color;
+}
+
 void main()
 {
 	float depth = texture(GBufferDepth, inUV).r;
@@ -162,6 +191,8 @@ void main()
 	vec3  rayOrigin = SAtmosphericsFragmentConstants.m_PlanetCameraPosition;
 	vec3  rayDirection = normalize(inCameraRayDir);
 	vec4 light = CalculateScatteredLight(rayOrigin, rayDirection);
+
+	light.rgb += CalculateNightSky(rayDirection, SAtmosphericsFragmentConstants.m_PlanetToSunDir);
 
 	outFragColor = light;
 }

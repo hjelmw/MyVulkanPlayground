@@ -27,8 +27,9 @@ namespace NVulkanEngine
 		Shadows      = 2,
 		Skybox       = 3,
 		Lighting     = 4,
-		PostProcess  = 5,
-		Debug        = 6,
+		Clouds       = 5,
+		PostProcess  = 6,
+		Debug        = 7,
 		Count
 	};
 

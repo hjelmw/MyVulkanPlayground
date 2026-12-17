@@ -4,15 +4,17 @@
 #include "Utils/BindlessTable.hpp"
 #include "ShaderConstants.hpp"
 
+#include <Scene/Environment.hpp>
 
 #include <imgui.h>
 
-static float g_LightRadius = 1500.0f;
+// The point light is not used by the game, its radius 0 turns it off
+static float g_LightRadius = 0.0f;
 
-// Sun is the main light. Direction comes from the shadow node so it matches the shadows and the sky
-static float     g_SunIntensity     = 1.0f;
-static glm::vec3 g_SunColor         = glm::vec3(1.0f, 1.0f, 1.0f);
-static float     g_AmbientIntensity = 0.15f;
+// The sun (moon at night) is the main light. Direction and color come from the environment so they match the shadows and the sky.
+// These scale what the environment says
+static float     g_SunIntensityScale     = 1.0f;
+static float     g_AmbientIntensityScale = 1.0f;
 
 namespace NVulkanEngine
 {
@@ -35,10 +37,11 @@ namespace NVulkanEngine
 	void CLightingNode::UpdateBeforeDraw(VkDevice logicalDevice, SGraphicsManagers* managers)
 	{
 		ImGui::Begin("Lighting");
-		ImGui::SliderFloat("Sun Intensity", &g_SunIntensity, 0.0f, 5.0f);
-		ImGui::ColorEdit3("Sun Color", &g_SunColor.x);
-		ImGui::SliderFloat("Ambient", &g_AmbientIntensity, 0.0f, 1.0f);
+		ImGui::SliderFloat("Sun Intensity Scale", &g_SunIntensityScale, 0.0f, 5.0f);
+		ImGui::SliderFloat("Ambient Scale", &g_AmbientIntensityScale, 0.0f, 5.0f);
 		ImGui::End();
+
+		const SEnvironment& environment = GetEnvironment();
 
 		SDeferredLightingFragmentUniforms deferredLightingUbo{};
 		deferredLightingUbo.m_Lights[0].m_LightColor     = glm::vec3(1.0f, 1.0f, 1.0f);
@@ -49,9 +52,12 @@ namespace NVulkanEngine
 		deferredLightingUbo.m_ViewPos                    = managers->m_InputManager->GetCamera()->GetPosition();
 		deferredLightingUbo.m_ShadowDepthBias            = CShadowNode::GetShadowDepthBias();
 		deferredLightingUbo.m_SunDirection               = CShadowNode::GetSunlightDirection();
-		deferredLightingUbo.m_SunIntensity               = g_SunIntensity;
-		deferredLightingUbo.m_SunColor                   = g_SunColor;
-		deferredLightingUbo.m_AmbientIntensity           = g_AmbientIntensity;
+		deferredLightingUbo.m_SunIntensity               = environment.m_LightIntensity * g_SunIntensityScale;
+		deferredLightingUbo.m_SunColor                   = environment.m_LightColor;
+		deferredLightingUbo.m_AmbientIntensity           = environment.m_AmbientIntensity * g_AmbientIntensityScale;
+		deferredLightingUbo.m_AmbientColor               = environment.m_AmbientColor;
+		deferredLightingUbo.m_FogColor                   = environment.m_FogColor;
+		deferredLightingUbo.m_FogDensity                 = environment.m_FogDensity;
 
 		managers->m_ResourceManager->CopyUniformData(deferredLightingUbo);
 	}

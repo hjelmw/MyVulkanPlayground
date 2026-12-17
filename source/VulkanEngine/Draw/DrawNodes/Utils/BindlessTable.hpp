@@ -15,7 +15,7 @@ namespace NVulkanEngine
 {
 	constexpr uint32_t g_MaxBindlessStorageImages = 256;
 	constexpr uint32_t g_MaxBindlessSampledImages = 4096;
-	constexpr uint32_t g_MaxBindlessUniformBuffers = 256;
+	constexpr uint32_t g_MaxBindlessUniformBuffers = 1024;
 
 	// Every pipeline shares one layout, the descriptor set is only still bound after a pipeline bind if the layouts are identical.
 	// So the push constant range is the same for all of them: all stages and the guaranteed minimum size. See Bindless.glsl
